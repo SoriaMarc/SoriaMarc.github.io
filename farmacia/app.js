@@ -289,21 +289,22 @@ function vistaEntrar() {
   const pestanas = h('ul', { class: 'nav nav-pills nav-fill mb-3', role: 'tablist' });
   // Personal sin contraseña (SIN_LOGIN=1 en el servidor): su pestaña no pide nada, solo «Entrar».
   const directo = () => modo === 'personal' && S.sinLogin;
-  // Demo pública para reclutadores (window.FARM_DEMO_RECLUTADOR, solo en la demo empaquetada): se ve la pantalla
-  // de acceso real, pero «Entrar» no pide nada, ni en la pestaña del personal ni en la del paciente.
+  // Demo pública del portfolio (window.FARM_DEMO_RECLUTADOR, solo en la demo empaquetada): ninguna pestaña
+  // pide usuario ni contraseña; solo el botón «Entrar».
   const reclutador = !!window.FARM_DEMO_RECLUTADOR;
-  const aviso = reclutador ? h('div', { class: 'alert alert-success py-2 small d-flex gap-2', role: 'note' }, icono('unlock'),
-    h('span', {}, h('strong', {}, 'Acceso libre en modo demo para reclutadores:'), ' pulsa «Entrar» directamente, sin usuario ni contraseña.')) : null;
   let campoUsuario = null, campoPass = null;
   const pintarPestanas = () => {
     pestanas.replaceChildren(...[['personal', 'capsule', 'Personal de Farmacia'], ['paciente', 'person-heart', 'Soy paciente']].map(([m, ic, t]) =>
       h('li', { class: 'nav-item', role: 'presentation' }, h('button', { type: 'button', role: 'tab', 'aria-selected': String(modo === m),
         class: `nav-link ${modo === m ? 'active' : ''}`, onclick: () => { modo = m; S.modoEntrada = m; err.replaceChildren(); pintarPestanas(); } }, icono(ic), ' ', t))));
-    ayuda.textContent = modo === 'paciente'
+    ayuda.textContent = reclutador
+      ? (modo === 'paciente' ? 'Consulta tu medicación, tus alergias y tus dispensaciones.'
+        : 'Técnico, farmacéutico, gestión clínica o administración económica. Entra y elige el perfil.')
+      : modo === 'paciente'
       ? 'Consulta tu medicación, tus alergias y tus dispensaciones con el usuario que te ha dado el hospital.'
       : directo() ? 'Técnico, farmacéutico, gestión clínica o administración económica. Entra y elige el perfil; no hace falta contraseña.'
         : 'Entra una vez con tu usuario y contraseña de trabajador; dentro podrás cambiar entre los 4 perfiles (técnico, farmacéutico, gestión clínica y administración económica) sin volver a escribirla.';
-    for (const c of [campoUsuario, campoPass]) if (c) c.hidden = directo() && !reclutador;
+    for (const c of [campoUsuario, campoPass]) if (c) c.hidden = directo() || reclutador;
     btn.replaceChildren(icono('box-arrow-in-right'), directo() && !reclutador ? ' Entrar y elegir perfil' : ' Entrar');
     if (!directo() && !reclutador) setTimeout(() => usuario.focus());
   };
@@ -322,7 +323,7 @@ function vistaEntrar() {
     h('div', { class: 'input-group' }, pass, ojo));
   campoUsuario = campo('Usuario', usuario);
   pintarPestanas();
-  const f = h('form', { novalidate: true }, ...[aviso, pestanas, ayuda, campoUsuario, campoPass, err, btn].filter(Boolean));
+  const f = h('form', { novalidate: true }, pestanas, ayuda, campoUsuario, campoPass, err, btn);
   // Al enviar, la contraseña vuelve a quedar oculta.
   f.addEventListener('submit', () => { if (pass.type !== 'password') ojo.click(); }, true);
   f.addEventListener('submit', async (ev) => {
@@ -379,7 +380,7 @@ function vistaEntrar() {
     h('div', { class: 'text-center mb-4' },
       h('div', { class: 'display-6 marca' }, icono('capsule-pill')),
       h('h1', { class: 'h4 mb-0' }, 'Farmacia · Hospital Les Corts'),
-      h('p', { class: 'text-body-secondary small' }, 'Accede con tu usuario')),
+      h('p', { class: 'text-body-secondary small' }, reclutador ? 'Demo del módulo de farmacia' : 'Accede con tu usuario')),
     h('div', { class: 'card shadow-sm' }, h('div', { class: 'card-body p-4' }, f))));
   if (!directo() && !reclutador) usuario.focus();
 }

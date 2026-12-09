@@ -1,0 +1,451 @@
+/* =====================================================================
+   tema.css · Módulo B Farmacia · tema «Forest & Mint»
+   ---------------------------------------------------------------------
+   - Se carga DESPUÉS de app.css y solo sobrescribe estilos: no cambia
+     textos, permisos ni comportamiento.
+   - Verde bosque (estructura, menú) + menta (acentos, estados activos),
+     fondo verde muy pálido / crema en claro y verde casi negro en oscuro.
+   - Modo claro / oscuro: atributo data-bs-theme en <html> (lo pone modo.js).
+   - Tipografía: Inter (texto) y Manrope (títulos).
+   - Sin franjas gruesas a la izquierda: el estado se marca con tinte,
+     punto o etiqueta (y siempre con texto).
+   - Para revertir: quitar el <link ... tema.css> y <script modo.js> de index.html.
+   ===================================================================== */
+
+:root {
+  /* ---- base Forest & Mint (modo claro) ---- */
+  --t-bosque: #1f5c45;          /* verde bosque: títulos, botones principales */
+  --t-bosque-osc: #123d32;
+  --t-menta: #5fd3a8;           /* menta: acentos sobre fondo oscuro */
+  --t-menta-suave: #e2f4ea;     /* menta muy clara: tintes */
+  --t-tinta: #12302a;
+  --t-gris: #55695f;
+  --t-linea: #dde7df;
+  --t-fondo: #f3f6ef;           /* verde muy pálido con un punto crema */
+  --t-superficie: #ffffff;
+  --t-superficie-2: #f6f9f3;
+  --t-lateral: #134235;
+  --t-lateral-2: #0b2a22;
+  --t-lateral-texto: #cfe6dc;
+  --t-sombra: 0 1px 2px rgba(18, 48, 42, .05), 0 10px 28px rgba(18, 48, 42, .07);
+  --t-sombra-alta: 0 4px 10px rgba(18, 48, 42, .08), 0 18px 40px rgba(18, 48, 42, .12);
+  --t-radio: 18px;
+  --t-radio-sm: 12px;
+
+  /* ---- color propio de cada perfil (con icono y nombre: nunca solo color) ---- */
+  --t-operativo: #0f8577;       /* menta azulada · técnico */
+  --t-clinico: #2b6e3f;         /* verde bosque · farmacéutico */
+  --t-gestion: #6a4fb5;         /* violeta · gestión clínica */
+  --t-economico: #d99a2b;       /* ocre · administración económica (texto oscuro encima) */
+  --t-paciente: #c2377a;        /* frambuesa · paciente */
+
+  --acento: var(--t-bosque);
+  --acento-texto: #fff;
+
+  /* tokens que ya usa app.css */
+  --farm-verde: var(--t-bosque);
+  --farm-verde-osc: var(--t-bosque-osc);
+
+  /* ---- tipografía ---- */
+  --t-fuente: "Inter Variable", Inter, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --t-fuente-titulos: "Manrope Variable", Manrope, var(--t-fuente);
+
+  /* ---- Bootstrap ---- */
+  --bs-body-color: var(--t-tinta);
+  --bs-body-font-family: var(--t-fuente);
+  --bs-body-font-size: .94rem;
+  --bs-secondary-color: var(--t-gris);
+  --bs-border-color: var(--t-linea);
+  --bs-border-radius: 10px;
+  --bs-border-radius-sm: 8px;
+  --bs-border-radius-lg: 14px;
+  --bs-link-color: var(--t-bosque);
+  --bs-link-color-rgb: 31, 92, 69;
+  --bs-link-hover-color: var(--t-bosque-osc);
+  --bs-link-hover-color-rgb: 18, 61, 50;
+}
+
+/* ---- modo oscuro: misma paleta, fondos verde casi negro ---- */
+[data-bs-theme="dark"] {
+  --t-bosque: #3fae84;
+  --t-bosque-osc: #2b8a66;
+  --t-menta-suave: rgba(95, 211, 168, .12);
+  --t-tinta: #e2eee8;
+  --t-gris: #9db3a9;
+  --t-linea: #25382f;
+  --t-fondo: #0c1613;
+  --t-superficie: #13211c;
+  --t-superficie-2: #182a23;
+  --t-lateral: #0f251e;
+  --t-lateral-2: #081510;
+  --t-sombra: 0 1px 2px rgba(0, 0, 0, .3), 0 10px 28px rgba(0, 0, 0, .25);
+  --t-sombra-alta: 0 4px 10px rgba(0, 0, 0, .35), 0 18px 40px rgba(0, 0, 0, .4);
+
+  --t-operativo: #22a593;
+  --t-clinico: #3f9a5a;
+  --t-gestion: #8b72d6;
+  --t-economico: #e0a843;
+  --t-paciente: #d9508f;
+
+  --bs-body-bg: var(--t-superficie);
+  --bs-body-bg-rgb: 19, 33, 28;
+  --bs-body-color: var(--t-tinta);
+  --bs-secondary-bg: var(--t-superficie-2);
+  --bs-tertiary-bg: #1c3029;
+  --bs-border-color: var(--t-linea);
+  --bs-secondary-color: var(--t-gris);
+  --bs-link-color: #6fd6ae;
+  --bs-link-color-rgb: 111, 214, 174;
+  --bs-link-hover-color: #9be6c8;
+  --bs-link-hover-color-rgb: 155, 230, 200;
+  color-scheme: dark;
+}
+
+/* El acento sigue al perfil activo (insignia que pinta app.js en #perfil). */
+body:has(#perfil .perfil-OPERATIVO) { --acento: var(--t-operativo); --acento-texto: #fff; }
+body:has(#perfil .perfil-CLINICO)   { --acento: var(--t-clinico);   --acento-texto: #fff; }
+body:has(#perfil .perfil-GESTION)   { --acento: var(--t-gestion);   --acento-texto: #fff; }
+body:has(#perfil .perfil-ECONOMICO) { --acento: var(--t-economico); --acento-texto: #1d1d1d; }
+body:has(#perfil .perfil-PACIENTE),
+body:has(.login-caja [role="tab"][aria-selected="true"] .bi-person-heart) { --acento: var(--t-paciente); --acento-texto: #fff; }
+
+body {
+  background: var(--t-fondo); color: var(--t-tinta);
+  font-family: var(--t-fuente); font-feature-settings: "cv11", "ss01";   /* Inter: 1 y l más técnicas */
+  -webkit-font-smoothing: antialiased;
+}
+h1, h2, h3, h4, h5, h6, .h1, .h2, .h3, .h4, .h5, .h6, .modal-title, .card-header, .login-caja .marca, .kpi .valor {
+  font-family: var(--t-fuente-titulos); letter-spacing: -.01em;
+}
+.mono { font-variant-numeric: tabular-nums; }
+
+/* ---- banda «datos sintéticos» y selectores de idioma / modo ---- */
+.banda-sintetica { background: #fbf3d9; color: #5e4a0c; padding-left: 8.5rem; padding-right: 8.5rem; }
+[data-bs-theme="dark"] .banda-sintetica { background: #2a2411; color: #ead9a0; }
+.selector-modo { position: fixed; top: .4rem; right: 5.3rem; z-index: 1050; padding: .15rem .5rem; font-size: .8rem; border-radius: 999px; }
+.selector-idioma .btn { border-radius: 999px; }
+[data-bs-theme="dark"] .selector-modo, [data-bs-theme="dark"] .selector-idioma .btn {
+  --bs-btn-bg: var(--t-superficie-2); --bs-btn-color: var(--t-tinta); --bs-btn-border-color: var(--t-linea);
+  --bs-btn-hover-bg: var(--t-superficie); --bs-btn-hover-color: #fff;
+}
+@media print { .selector-modo { display: none !important; } }
+
+/* ---- insignias de perfil ---- */
+.badge.perfil-OPERATIVO { background: var(--t-operativo); color: #fff; }
+.badge.perfil-CLINICO   { background: var(--t-clinico);   color: #fff; }
+.badge.perfil-GESTION   { background: var(--t-gestion);   color: #fff; }
+.badge.perfil-ECONOMICO { background: var(--t-economico); color: #1d1d1d; }
+.badge.perfil-PACIENTE  { background: var(--t-paciente);  color: #fff; }
+.badge { border-radius: 999px; font-weight: 600; padding: .38em .7em; }
+
+/* =====================================================================
+   Barra lateral: verde bosque con patrón molecular muy suave
+   (anillos hexagonales, enlaces y átomos; SVG en línea, sin peticiones)
+   ===================================================================== */
+.sidebar, .topbar {
+  --molecula: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='150' height='170' viewBox='0 0 150 170'%3E%3Cg fill='none' stroke='%23ffffff' stroke-opacity='.075' stroke-width='1.2' stroke-linecap='round'%3E%3Cpath d='M38 22l17 10v20l-17 10-17-10V32z'/%3E%3Cpath d='M38 29l11 6.5M27 48V36' stroke-opacity='.05'/%3E%3Cpath d='M55 32l22-13M77 19l18 10M38 62v22M21 32L8 24'/%3E%3Cpath d='M108 100l17 10v20l-17 10-17-10v-20z'/%3E%3Cpath d='M119 113v13M97 126l10 6' stroke-opacity='.05'/%3E%3Cpath d='M91 110L68 97M125 130l16 9M108 140v22M68 97l-14 8'/%3E%3C/g%3E%3Cg fill='%23ffffff' fill-opacity='.1'%3E%3Ccircle cx='77' cy='19' r='2.6'/%3E%3Ccircle cx='95' cy='29' r='1.8'/%3E%3Ccircle cx='38' cy='84' r='2.6'/%3E%3Ccircle cx='8' cy='24' r='1.8'/%3E%3Ccircle cx='68' cy='97' r='2.6'/%3E%3Ccircle cx='54' cy='105' r='1.8'/%3E%3Ccircle cx='141' cy='139' r='2.2'/%3E%3C/g%3E%3C/svg%3E");
+}
+.sidebar {
+  background: var(--molecula) 0 0 / 150px 170px repeat, linear-gradient(185deg, var(--t-lateral) 0%, var(--t-lateral-2) 100%);
+  color: var(--t-lateral-texto);
+}
+.topbar { background: var(--molecula) 0 0 / 150px 170px repeat, var(--t-lateral); border-bottom: 0; box-shadow: 0 2px 10px rgba(0, 0, 0, .15); }
+.sidebar-contenedor { border-right: 0; }
+.sidebar-cabecera #sidebar-titulo { font-family: var(--t-fuente-titulos); font-weight: 800; letter-spacing: -.01em; }
+.sidebar-cabecera #sidebar-titulo .bi { color: var(--t-menta); }
+
+.nav-grupo { color: rgba(207, 230, 220, .6); font-weight: 700; font-size: .68rem; padding: 1rem 1.1rem .35rem; }
+.nav-grupo-n { background: rgba(95, 211, 168, .16); color: #d9f5ea; }
+.nav-item-lat {
+  margin: 1px .6rem; padding: .5rem .8rem; border-radius: 12px; border: 0;
+  color: var(--t-lateral-texto); transition: background-color .15s, color .15s;
+}
+.nav-item-lat .bi { color: rgba(207, 230, 220, .75); }
+.nav-item-lat:hover, .nav-item-lat:focus-visible { background: rgba(255, 255, 255, .07); color: #fff; }
+.nav-item-lat.active { background: rgba(95, 211, 168, .16); color: #fff; font-weight: 600; box-shadow: inset 0 0 0 1px rgba(95, 211, 168, .28); }
+.nav-item-lat.active .bi { color: var(--t-menta); }
+.nav-item-lat:focus-visible { outline: 2px solid var(--t-menta); outline-offset: 1px; }
+.sidebar .badge[class*="perfil-"] { box-shadow: 0 0 0 2px rgba(255, 255, 255, .18); }
+.sidebar .btn-outline-light { --bs-btn-border-color: rgba(255, 255, 255, .28); border-radius: 10px; }
+@media (prefers-reduced-motion: reduce) { .nav-item-lat { transition: none; } }
+
+/* modo compacto (solo iconos): casillas redondeadas centradas; el texto sigue en title y para lectores de pantalla */
+@media (min-width: 992px) {
+  body.menu-plegado { --sidebar-ancho: 76px; }
+  .menu-plegado .nav-item-lat { width: 46px; height: 42px; margin: 3px auto; padding: 0; border-radius: 14px; }
+  .menu-plegado .nav-item-lat .bi { font-size: 1.15rem; width: auto; }
+  .menu-plegado .nav-bloque + .nav-bloque { border-top: 1px solid rgba(255, 255, 255, .08); margin-top: .35rem; padding-top: .35rem; }
+  .menu-plegado .sidebar .badge[class*="perfil-"] { display: none; }
+}
+
+/* ---- títulos ---- */
+#vista h1.h3 { font-weight: 800; color: var(--t-tinta); letter-spacing: -.02em; }
+#vista .text-body-secondary { color: var(--t-gris) !important; }
+
+/* =====================================================================
+   Tarjetas y widgets: redondeados, sombra suave, espaciado generoso,
+   sin franja de color fija arriba ni a la izquierda
+   ===================================================================== */
+#vista .card, .login-caja .card {
+  background: var(--t-superficie);
+  border: 1px solid var(--t-linea); border-radius: var(--t-radio);
+  box-shadow: var(--t-sombra) !important;
+}
+#vista .card > .card-body { padding: 1.25rem 1.4rem; }
+#vista .card .card { border-radius: var(--t-radio-sm); box-shadow: none !important; background: var(--t-superficie-2); }
+#vista .card-header {
+  background: transparent; border-bottom: 1px solid var(--t-linea); font-weight: 700;
+  padding: .95rem 1.4rem .8rem;
+}
+#vista .card-header:first-child { border-radius: calc(var(--t-radio) - 1px) calc(var(--t-radio) - 1px) 0 0; }
+#vista .card-footer { background: var(--t-superficie-2); border-top-color: var(--t-linea); }
+#vista .row { --bs-gutter-y: 1.25rem; }
+
+/* KPI: cada tarjeta lleva un icono en una pastilla tintada del color de su significado */
+.kpi { overflow: hidden; position: relative; }
+.kpi .card-body { padding: 1.15rem 1.25rem !important; }
+.kpi .kpi-icono {
+  width: 2.4rem; height: 2.4rem; border-radius: 12px; display: inline-flex; align-items: center; justify-content: center; font-size: 1.15rem;
+  background: color-mix(in srgb, var(--kpi, var(--t-bosque)) 14%, transparent); color: var(--kpi, var(--t-bosque));
+}
+.kpi .valor { font-weight: 800; color: var(--t-tinta); font-size: 2rem; }
+.kpi .etiqueta { color: var(--t-gris); font-size: .82rem; }
+.kpi::after {   /* brillo suave de su color en la esquina */
+  content: ""; position: absolute; right: -30px; top: -30px; width: 110px; height: 110px; border-radius: 50%;
+  background: radial-gradient(circle, color-mix(in srgb, var(--kpi, var(--t-bosque)) 16%, transparent), transparent 70%);
+  pointer-events: none;
+}
+.kpi-success { --kpi: #1f8a5b; } .kpi-warning { --kpi: #c98a12; } .kpi-danger { --kpi: #c8414b; }
+.kpi-info { --kpi: #1d8aa0; } .kpi-primary { --kpi: var(--t-bosque); } .kpi-secondary { --kpi: var(--t-gris); }
+[data-bs-theme="dark"] .kpi-success { --kpi: #4cc28c; } [data-bs-theme="dark"] .kpi-warning { --kpi: #e8b04a; }
+[data-bs-theme="dark"] .kpi-danger { --kpi: #ef6f78; } [data-bs-theme="dark"] .kpi-info { --kpi: #4cc0d6; }
+
+/* prescripciones: el estado se ve como tinte en la parte alta de la tarjeta + su etiqueta de texto */
+#vista .card-presc { --estado: var(--t-gris); border-left-width: 1px; border-left-color: var(--t-linea);
+  background-image: linear-gradient(180deg, color-mix(in srgb, var(--estado) 9%, transparent), transparent 72px); }
+#vista .card-presc.estado-bloqueada  { --estado: var(--bs-danger); border-left-color: var(--t-linea); }
+#vista .card-presc.estado-pendiente  { --estado: var(--bs-warning); border-left-color: var(--t-linea); }
+#vista .card-presc.estado-validada   { --estado: var(--bs-info); border-left-color: var(--t-linea); }
+#vista .card-presc.estado-dispensada { --estado: var(--bs-success); border-left-color: var(--t-linea); }
+
+/* alertas de una prescripción: cajitas tintadas en lugar de franja izquierda */
+.alerta-item { border-left: 0; padding: .55rem .75rem; border-radius: var(--t-radio-sm); background: var(--t-superficie-2); }
+.alerta-item.sev-bloqueo { background: color-mix(in srgb, var(--bs-danger) 9%, transparent); }
+.alerta-item.sev-aviso   { background: color-mix(in srgb, var(--bs-warning) 13%, transparent); }
+
+/* paciente seleccionado: panel con degradado menta, sin franja */
+.barra-paciente {
+  border: 1px solid var(--t-linea) !important; border-radius: var(--t-radio);
+  background: linear-gradient(110deg, var(--t-menta-suave), var(--t-superficie) 60%) !important;
+  box-shadow: var(--t-sombra) !important;
+}
+
+/* ---- tablas: cabecera en pastilla, filas aireadas y realce al pasar ---- */
+#vista .table { --bs-table-bg: transparent; --bs-table-color: var(--t-tinta); font-size: .87rem; color: var(--t-tinta);
+  --bs-table-hover-bg: color-mix(in srgb, var(--t-menta) 9%, transparent); }
+#vista .table > thead th {
+  font-family: var(--t-fuente); font-size: .68rem; font-weight: 700; text-transform: uppercase; letter-spacing: .06em;
+  color: var(--t-gris); background: var(--t-superficie-2); border-bottom: 0; white-space: nowrap;
+}
+#vista .table > thead th:first-child { border-top-left-radius: 10px; border-bottom-left-radius: 10px; }
+#vista .table > thead th:last-child { border-top-right-radius: 10px; border-bottom-right-radius: 10px; }
+#vista .table > :not(caption) > * > * { padding: .6rem .65rem; border-bottom-color: color-mix(in srgb, var(--t-linea) 70%, transparent); }
+#vista .table > tbody > tr:last-child > * { border-bottom: 0; }
+#vista .card > .table-responsive, #vista .card > .table { padding: .4rem .6rem; }
+#vista .table > tbody > tr { transition: background-color .12s; }
+#vista .table > tbody > tr:hover > * { background: color-mix(in srgb, var(--t-menta) 7%, transparent); }
+
+/* ---- listas ---- */
+#vista .list-group { --bs-list-group-bg: transparent; --bs-list-group-border-color: var(--t-linea); }
+#vista .list-group-item { padding: .7rem 1rem; }
+
+/* ---- botones ---- */
+.btn { border-radius: 10px; font-weight: 600; }
+.btn-sm { border-radius: 8px; }
+.btn-primary {
+  --bs-btn-bg: var(--acento); --bs-btn-border-color: var(--acento); --bs-btn-color: var(--acento-texto);
+  --bs-btn-hover-bg: color-mix(in srgb, var(--acento) 85%, #000); --bs-btn-hover-border-color: color-mix(in srgb, var(--acento) 85%, #000);
+  --bs-btn-hover-color: var(--acento-texto);
+  --bs-btn-active-bg: color-mix(in srgb, var(--acento) 75%, #000); --bs-btn-active-border-color: color-mix(in srgb, var(--acento) 75%, #000);
+  --bs-btn-active-color: var(--acento-texto);
+  --bs-btn-disabled-bg: var(--acento); --bs-btn-disabled-border-color: var(--acento); --bs-btn-disabled-color: var(--acento-texto);
+}
+/* «Entrar», «Dispensar»: verde bosque */
+.btn-success {
+  --bs-btn-bg: #1f6b4f; --bs-btn-border-color: #1f6b4f;
+  --bs-btn-hover-bg: #185a42; --bs-btn-hover-border-color: #185a42;
+  --bs-btn-active-bg: #124635; --bs-btn-active-border-color: #124635;
+  --bs-btn-disabled-bg: #1f6b4f; --bs-btn-disabled-border-color: #1f6b4f;
+}
+.btn-outline-primary {
+  --bs-btn-color: var(--t-tinta); --bs-btn-border-color: var(--acento);
+  --bs-btn-hover-bg: var(--acento); --bs-btn-hover-border-color: var(--acento); --bs-btn-hover-color: var(--acento-texto);
+  --bs-btn-active-bg: var(--acento); --bs-btn-active-border-color: var(--acento); --bs-btn-active-color: var(--acento-texto);
+}
+.btn-outline-secondary { --bs-btn-color: var(--t-tinta); --bs-btn-border-color: var(--t-linea); --bs-btn-hover-bg: var(--t-superficie-2);
+  --bs-btn-hover-color: var(--t-tinta); --bs-btn-hover-border-color: color-mix(in srgb, var(--t-gris) 40%, var(--t-linea)); }
+
+/* ---- pestañas del acceso («Personal de Farmacia» / «Soy paciente») ---- */
+.nav-pills {
+  --bs-nav-pills-link-active-bg: var(--acento); --bs-nav-pills-link-active-color: var(--acento-texto);
+  --bs-nav-link-color: var(--t-tinta); --bs-nav-link-hover-color: var(--t-tinta);
+  background: var(--t-superficie-2); border-radius: 14px; padding: 4px;
+}
+.nav-pills .nav-link { border-radius: 11px; font-weight: 600; }
+.login-caja .card { border-radius: 24px; }
+.login-caja .card-body { padding: 1.75rem !important; }
+.login-caja .marca { color: var(--acento); }
+body:has(.login-caja [role="tab"][aria-selected="true"] .bi-person-heart) .login-caja .btn-success {
+  --bs-btn-bg: var(--t-paciente); --bs-btn-border-color: var(--t-paciente);
+  --bs-btn-hover-bg: #a52c67; --bs-btn-hover-border-color: #a52c67;
+  --bs-btn-active-bg: #8f2559; --bs-btn-active-border-color: #8f2559;
+}
+.login-caja h1 { font-weight: 800; }
+
+/* ---- formularios ---- */
+.form-label { font-weight: 600; font-size: .85rem; color: var(--t-tinta); }
+.form-control, .form-select { border-radius: 10px; border-color: color-mix(in srgb, var(--t-gris) 30%, var(--t-linea)); background-color: var(--t-superficie); color: var(--t-tinta); }
+.input-group > .form-control, .input-group > .btn { border-radius: 10px; }
+.input-group > :not(:first-child) { border-top-left-radius: 0; border-bottom-left-radius: 0; }
+.input-group > :not(:last-child) { border-top-right-radius: 0; border-bottom-right-radius: 0; }
+.form-control:focus, .form-select:focus, .form-check-input:focus {
+  border-color: var(--acento);
+  box-shadow: 0 0 0 .22rem color-mix(in srgb, var(--acento) 22%, transparent);
+}
+.form-check-input:checked { background-color: var(--acento); border-color: var(--acento); }
+
+/* ---- modales ---- */
+.modal { --bs-modal-border-radius: 22px; --bs-modal-inner-border-radius: 21px; --bs-modal-border-color: var(--t-linea); --bs-modal-bg: var(--t-superficie); }
+.modal-content { border-top: 0; box-shadow: var(--t-sombra-alta); }
+.modal-header { background: transparent; border-bottom-color: var(--t-linea); padding: 1.1rem 1.4rem; }
+.modal-body { padding: 1.25rem 1.4rem; }
+.modal-title { font-weight: 800; color: var(--t-tinta); }
+/* confirmaciones destructivas (botón rojo): cabecera tintada; el botón dice qué hace */
+.modal-content:has(.modal-footer .btn-danger) .modal-header { background: color-mix(in srgb, var(--bs-danger) 8%, transparent); }
+.modal-footer { border-top-color: var(--t-linea); }
+
+/* ---- alertas: tintadas y redondeadas, sin franja; el rojo solo para alertas y siempre con texto o icono ---- */
+.alert { border-radius: 14px; border: 1px solid transparent; border-left-width: 1px; padding: .85rem 1.1rem; }
+.alert-info { --bs-alert-bg: #e6f4f6; --bs-alert-border-color: #c6e5ea; --bs-alert-color: #0f4b56; }
+[data-bs-theme="dark"] .alert-info { --bs-alert-bg: #10303a; --bs-alert-border-color: #1c4a56; --bs-alert-color: #a7dde8; }
+
+/* ---- teléfono de consultas (solo con la pestaña «Soy paciente» activa) ---- */
+.nota-telefono {
+  max-width: 420px; margin: 1rem auto 0; padding: .9rem 1.1rem;
+  gap: .85rem; align-items: center;
+  background: var(--t-superficie); color: var(--t-tinta); font-size: .9rem;
+  border: 1px solid var(--t-linea); border-radius: var(--t-radio); box-shadow: var(--t-sombra);
+}
+.nota-telefono > .bi {
+  flex-shrink: 0; width: 2.5rem; height: 2.5rem; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center;
+  font-size: 1.1rem; line-height: 1; color: var(--t-paciente); background: color-mix(in srgb, var(--t-paciente) 12%, transparent);
+}
+.nota-telefono a { font-weight: 700; color: #8f1f57; white-space: nowrap; }
+[data-bs-theme="dark"] .nota-telefono a { color: #f08cbb; }
+body:has(.login-caja [role="tab"][aria-selected="true"] .bi-person-heart) .nota-telefono.d-none { display: flex !important; }
+
+/* =====================================================================
+   «Cambiar de perfil»: cada tarjeta con su color e icono grande
+   ===================================================================== */
+.tarjeta-perfil-OPERATIVO { --perfil: var(--t-operativo); }
+.tarjeta-perfil-CLINICO   { --perfil: var(--t-clinico); }
+.tarjeta-perfil-GESTION   { --perfil: var(--t-gestion); }
+.tarjeta-perfil-ECONOMICO { --perfil: var(--t-economico); }
+#vista .tarjeta-perfil {
+  --perfil-texto: color-mix(in srgb, var(--perfil) 80%, var(--t-tinta));
+  position: relative; overflow: hidden; border-radius: 22px;
+  background: radial-gradient(circle at 100% 0, color-mix(in srgb, var(--perfil) 15%, transparent), transparent 55%), var(--t-superficie);
+  transition: transform .18s, box-shadow .18s, border-color .18s;
+}
+#vista .tarjeta-perfil > .card-body { padding: 1.5rem 1.5rem 1.4rem; }
+#vista .tarjeta-perfil:hover, #vista .tarjeta-perfil:focus-visible {
+  transform: translateY(-2px); box-shadow: var(--t-sombra-alta) !important; border-color: color-mix(in srgb, var(--perfil) 45%, var(--t-linea));
+}
+#vista .tarjeta-perfil:focus-visible { outline: 3px solid color-mix(in srgb, var(--perfil) 60%, transparent); outline-offset: 2px; }
+#vista .tarjeta-perfil.activa { border-color: var(--perfil); box-shadow: 0 0 0 2px var(--perfil), var(--t-sombra) !important; }
+.perfil-ilustracion {
+  flex-shrink: 0; width: 4.5rem; height: 4.5rem; border-radius: 22px; display: inline-flex; align-items: center; justify-content: center;
+  font-size: 2.2rem; color: #fff;
+  background: linear-gradient(145deg, color-mix(in srgb, var(--perfil) 82%, #fff), var(--perfil));
+  box-shadow: 0 8px 18px color-mix(in srgb, var(--perfil) 32%, transparent), inset 0 1px 0 rgba(255, 255, 255, .25);
+}
+.tarjeta-perfil-ECONOMICO .perfil-ilustracion { color: #2a1d00; }
+.perfil-nombre { color: var(--perfil-texto); font-weight: 800; }
+.perfil-en-uso { background: var(--perfil); color: #fff; }
+.tarjeta-perfil-ECONOMICO .perfil-en-uso { color: #2a1d00; }
+.perfil-usuario { color: var(--t-gris); }
+#vista .tarjeta-perfil::after {   /* hexágono decorativo de su color, muy tenue */
+  content: ""; position: absolute; right: -18px; bottom: -22px; width: 110px; height: 110px; opacity: .1; pointer-events: none;
+  background: var(--perfil);
+  clip-path: polygon(25% 6%, 75% 6%, 100% 50%, 75% 94%, 25% 94%, 0 50%);
+}
+@media (prefers-reduced-motion: reduce) { #vista .tarjeta-perfil { transition: none; } #vista .tarjeta-perfil:hover { transform: none; } }
+
+/* ---- otros bloques con franja izquierda en app.css: ahora tintados ---- */
+.rg-solidario { border-left-width: 1px !important; background: linear-gradient(110deg, color-mix(in srgb, var(--t-paciente) 7%, transparent), transparent 55%), var(--t-superficie) !important; }
+.ia-generado-caja { border-left: 0; border-radius: var(--t-radio-sm); }
+.rg-item, .rg-asociacion { border-radius: var(--t-radio-sm); }
+
+/* ---- matriz de permisos ---- */
+.matriz-permisos .matriz-area th { background: var(--t-superficie-2) !important; color: var(--t-gris); }
+.matriz-permisos .perfil-activo-col { background: color-mix(in srgb, var(--acento) 8%, transparent) !important; }
+
+/* =====================================================================
+   Modo oscuro: colores fijos de app.css que deben adaptarse
+   ===================================================================== */
+[data-bs-theme="dark"] .rg-item, [data-bs-theme="dark"] .rg-asociacion, [data-bs-theme="dark"] .rg-dialogo,
+[data-bs-theme="dark"] .sql-generada, [data-bs-theme="dark"] .documento { background: var(--t-superficie); border-color: var(--t-linea); color: var(--t-tinta); }
+[data-bs-theme="dark"] .rg-item.rg-hecha { background: rgba(76, 194, 140, .12); border-color: rgba(76, 194, 140, .35); }
+[data-bs-theme="dark"] .rg-item.rg-siguiente { background: rgba(232, 176, 74, .12); border-color: rgba(232, 176, 74, .35); }
+[data-bs-theme="dark"] .rg-solidario-resumen { background: rgba(217, 80, 143, .12); border-color: rgba(217, 80, 143, .35); }
+[data-bs-theme="dark"] .rg-solidario-cifra { color: #f08cbb; }
+[data-bs-theme="dark"] .rg-pts { color: #6fd6ae; }
+[data-bs-theme="dark"] .rg-icono, [data-bs-theme="dark"] .grafico-semanas .pista { background: var(--t-superficie-2); }
+[data-bs-theme="dark"] .ia-generado { background: #2a2140; color: #d3c4f5; border-color: #4a3b70; }
+[data-bs-theme="dark"] .ia-generado-caja { background: #201a31; }
+[data-bs-theme="dark"] .recorrido li { border-bottom-color: var(--t-linea); }
+[data-bs-theme="dark"] .traza { border-top-color: var(--t-linea); }
+[data-bs-theme="dark"] .rwe-R, [data-bs-theme="dark"] .permiso-leer { background: rgba(245, 201, 107, .14); color: #f1d08a; border-color: rgba(245, 201, 107, .35); }
+[data-bs-theme="dark"] .rwe-W, [data-bs-theme="dark"] .permiso-hacer { background: rgba(95, 211, 168, .14); color: #8fe3c2; border-color: rgba(95, 211, 168, .35); }
+[data-bs-theme="dark"] .rwe-E { background: rgba(130, 160, 240, .15); color: #b5c7f5; border-color: rgba(130, 160, 240, .38); }
+[data-bs-theme="dark"] .permiso-no { background: rgba(239, 111, 120, .14); color: #f3a3a9; border-color: rgba(239, 111, 120, .35); }
+[data-bs-theme="dark"] .rwe-off { color: #5d7068; border-color: var(--t-linea); }
+@media (max-width: 767.98px) { [data-bs-theme="dark"] .matriz-permisos th[scope="row"] { background: var(--t-superficie); } }
+[data-bs-theme="dark"] .text-bg-light { background-color: var(--t-superficie-2) !important; color: var(--t-tinta) !important; }
+[data-bs-theme="dark"] .border { --bs-border-color: var(--t-linea); }
+[data-bs-theme="dark"] .bg-white, [data-bs-theme="dark"] .bg-light { background-color: var(--t-superficie-2) !important; }
+
+/* ---- responsive ---- */
+@media (max-width: 991.98px) {
+  .nav-item-lat { min-height: 44px; }               /* objetivo táctil */
+}
+@media (max-width: 767.98px) {
+  main.container-fluid { padding-top: 1rem !important; }
+  #vista h1.h3 { font-size: 1.3rem; }
+  .login-caja { margin-top: 3vh; }
+}
+@media (max-width: 575.98px) {
+  :root { --t-radio: 14px; }
+  .banda-sintetica { padding-left: .75rem; padding-right: 8.5rem; text-align: left !important; }
+  .modal-dialog { margin: .5rem; }
+  #vista .table { font-size: .82rem; }
+  #vista .card > .card-body { padding: 1rem 1.05rem; }
+  .nota-telefono { margin-left: 0; margin-right: 0; }
+  .perfil-ilustracion { width: 3.6rem; height: 3.6rem; font-size: 1.75rem; border-radius: 18px; }
+}
+
+/* ---- impresión (informe de gasto): siempre en claro ---- */
+@media print {
+  @page { margin: 14mm 12mm; }
+  body { background: #fff; color: #000; font-size: 10.5pt; }
+  #barra-paciente, .nota-telefono, .rg-abrir, .asistente-btn { display: none !important; }
+  .documento.card { border: 0 !important; box-shadow: none !important; background: #fff !important; color: #000 !important; }
+  .documento .seccion-doc { color: #000; border-bottom: 2px solid #000; }
+  .documento .card { border: 1px solid #999 !important; box-shadow: none !important; background: #fff !important; }
+  .documento .table { font-size: 9.5pt; color: #000; }
+  .documento .table > thead { display: table-header-group; }   /* cabecera en cada página */
+  .documento .table tr { break-inside: avoid; }
+  .documento .table > thead th { color: #000; background: #fff; border-bottom: 1.5px solid #000; border-radius: 0 !important; }
+  .documento .badge { border: 1px solid #000; color: #000 !important; background: #fff !important; }
+  .documento a { color: #000; text-decoration: none; }
+}
