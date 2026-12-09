@@ -62,6 +62,7 @@
     'Cerrar': ['Tanca', 'Close'],
     'Accede con tu usuario': ['Accedeix amb el teu usuari', 'Sign in with your user'],
     'Demo del módulo de farmacia': ['Demo del mòdul de farmàcia', 'Pharmacy module demo'],
+    'En la demo del portfolio este teléfono está desactivado.': ['A la demo del portfoli aquest telèfon està desactivat.', 'This phone line is disabled in the portfolio demo.'],
     'Personal de Farmacia': ['Personal de Farmàcia', 'Pharmacy staff'],
     'Soy paciente': ['Soc pacient', 'I am a patient'],
     'Entra una vez con tu usuario y contraseña de trabajador; dentro podrás cambiar entre los 4 perfiles (técnico, farmacéutico, gestión clínica y administración económica) sin volver a escribirla.': ['Entra una vegada amb el teu usuari i contrasenya de treballador; a dins podràs canviar entre els 4 perfils (tècnic, farmacèutic, gestió clínica i administració econòmica) sense tornar a escriure-la.', 'Sign in once with your staff username and password; inside you can switch between the 4 profiles (technician, pharmacist, clinical management and financial administration) without typing it again.'],

@@ -699,7 +699,7 @@
         const contrasena = azar(10), pin = PIN_LLAMADA[numero] || pinAzar();
         Object.assign(a, { hash: await hashear(contrasena), pin_hash: await hashear(pin), intentos: 0, bloqueado_hasta: 0, id_usuario_alta: yo, fecha_alta: iso(new Date()) });
         return { id_paciente: p.id_paciente, nombre: p.nombre, apellidos: p.apellidos, usuario: a.usuario, contrasena, pin,
-          numero_llamada: numero, telefono_familiares: '93 694 20 28' };
+          numero_llamada: numero, telefono_familiares: '93 694 20 28 (desactivado en la demo del portfolio)' };
       };
       if (!id && m === 'GET') {
         return ok(ACCESOS.map((a) => { const p = PACBASE(a.id_paciente) || {};
