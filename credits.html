@@ -448,10 +448,14 @@ $$('.js-github').forEach(a => a.href = SITE.github);
 // On the site itself the CV downloads; anywhere else (claude.ai, a preview) it opens in a new tab,
 // because a link to another site cannot download there.
 const cvHere = location.hostname === new URL(SITE.cv).hostname;
-$$('.js-cv').forEach(a => {
-  a.href = SITE.cv;
-  if (!cvHere) { a.removeAttribute('download'); a.target = '_blank'; a.rel = 'noopener'; }
+// The CV comes in the site's language: English at the fixed address, -ES / -CA beside it.
+const cvFor = l => l === 'en' ? SITE.cv : SITE.cv.replace('.pdf', '-' + l.toUpperCase() + '.pdf');
+const setCv = () => $$('.js-cv').forEach(a => {
+  a.href = cvFor(LANG);
+  if (cvHere) a.setAttribute('download', cvFor(LANG).split('/').pop());
+  else { a.removeAttribute('download'); a.target = '_blank'; a.rel = 'noopener'; }
 });
+setCv();
 $$('.js-mail').forEach(a => a.href = 'mailto:' + SITE.email);
 $$('.js-year').forEach(n => n.textContent = new Date().getFullYear());
 
