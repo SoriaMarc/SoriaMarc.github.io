@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="480" height="360" viewBox="0 0 480 360" font-family="Segoe UI, Arial, sans-serif">
+  <defs>
+    <linearGradient id="fondo" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f4f6fa"/><stop offset="1" stop-color="#e6ebf2"/></linearGradient>
+  </defs>
+  <rect width="480" height="360" fill="url(#fondo)"/>
+  <ellipse cx="233" cy="318" rx="205" ry="13" fill="#14213d" opacity=".12"/>
+  <!-- tapa y lateral -->
+  <polygon points="34,92 122,40 440,40 352,92" fill="#eef1f6" stroke="#c3ccd8" stroke-width="1.2" stroke-linejoin="round"/>
+  <line x1="78" y1="66" x2="396" y2="66" stroke="#d3dae4" stroke-width="1"/>
+  <polygon points="352,92 440,40 440,252 352,304" fill="#dfe4ec" stroke="#c3ccd8" stroke-width="1.2" stroke-linejoin="round"/>
+  <polygon points="352,92 440,40 440,80 352,132" fill="#0b7f77" opacity=".85"/>
+  <!-- cara frontal -->
+  <rect x="34" y="92" width="318" height="212" fill="#fff" stroke="#c3ccd8" stroke-width="1.2"/>
+  <rect x="34" y="92" width="318" height="40" fill="#0b7f77"/>
+  <text x="52" y="118" font-size="13" font-weight="700" fill="#fff" letter-spacing="1.5">USO HOSPITALARIO</text>
+  <text x="336" y="118" font-size="13" text-anchor="end" fill="#fff" font-family="Consolas, monospace">J01CR02</text>
+  <text x="52" y="168" font-size="25" font-weight="800" fill="#14213d">Amoxicilina + ác.</text><text x="52" y="196" font-size="25" font-weight="800" fill="#14213d">clavulánico</text>
+  
+  <text x="52" y="226" font-size="13.5" fill="#3d4b63">875/125 mg comprimido · 30 comprimidos</text>
+  <rect x="34" y="264" width="318" height="40" fill="#f3f5f9"/>
+  <line x1="34" y1="264" x2="352" y2="264" stroke="#0b7f77" stroke-width="3"/>
+  <text x="52" y="289" font-size="12.5" font-weight="600" fill="#14213d">Vía oral</text>
+  <rect x="240" y="271" width="2" height="22" fill="#14213d"/><rect x="245" y="271" width="2" height="22" fill="#14213d"/><rect x="252" y="271" width="2" height="22" fill="#14213d"/><rect x="258" y="271" width="2" height="22" fill="#14213d"/><rect x="263" y="271" width="3" height="22" fill="#14213d"/><rect x="270" y="271" width="1" height="22" fill="#14213d"/><rect x="274" y="271" width="1" height="22" fill="#14213d"/><rect x="279" y="271" width="1" height="22" fill="#14213d"/><rect x="283" y="271" width="1" height="22" fill="#14213d"/><rect x="287" y="271" width="3" height="22" fill="#14213d"/><rect x="295" y="271" width="3" height="22" fill="#14213d"/><rect x="302" y="271" width="3" height="22" fill="#14213d"/><rect x="309" y="271" width="1" height="22" fill="#14213d"/><rect x="313" y="271" width="1" height="22" fill="#14213d"/><rect x="317" y="271" width="2" height="22" fill="#14213d"/><rect x="323" y="271" width="1" height="22" fill="#14213d"/><rect x="329" y="271" width="3" height="22" fill="#14213d"/>
+  <text x="466" y="348" font-size="10.5" text-anchor="end" fill="#8392a7">Imagen sintética · no es una foto real · MED008</text>
+</svg>

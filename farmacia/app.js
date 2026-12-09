@@ -1919,7 +1919,7 @@ async function vistaMiHistorial() {
     h('h2', { class: 'h5' }, `Medicación actual (${activa.length})`),
     ...(activa.length ? activa.map((m) => h('div', { class: 'card shadow-sm mb-3' }, h('div', { class: 'card-body d-flex flex-wrap gap-3 align-items-center' },
       // Imagen del medicamento: para que el paciente reconozca lo que toma (dibujo, no foto real)
-      imgMed(m.id_imagen ? `${API}/portal/imagenes/${m.id_imagen}/archivo` : null, m.medicamento, 'lg'),
+      imgMed(m.id_imagen ? `img/${m.id_imagen}` : null, m.medicamento, 'lg'),
       h('div', { class: 'flex-grow-1' },
         h('div', { class: 'd-flex flex-wrap gap-2 align-items-center mb-1' }, h('h3', { class: 'h6 mb-0' }, m.medicamento), estado(m.estado)),
         m.presentacion ? h('div', { class: 'small text-body-secondary mb-1' }, `Así es: ${m.presentacion}`) : null,
@@ -2010,7 +2010,7 @@ async function vistaMiCalendario() {
         if (!marca) btn.addEventListener('click', () => marcar(ev, btn));
         return h('div', { class: 'list-group-item d-flex align-items-center gap-3' },
           h('span', { class: 'badge text-bg-light border fs-6' }, new Date(ev.t).toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' })),
-          imgMed(ev.m.id_imagen ? `${API}/portal/imagenes/${ev.m.id_imagen}/archivo` : null, ev.m.medicamento, 'md'),
+          imgMed(ev.m.id_imagen ? `img/${ev.m.id_imagen}` : null, ev.m.medicamento, 'md'),
           h('div', { class: 'flex-grow-1' }, h('div', { class: 'fw-semibold' }, ev.m.medicamento),
             h('div', { class: 'small text-body-secondary' }, `${num(ev.m.dosis)} ${ev.m.unidad_dosis}${ev.m.volumen_ml_por_toma ? ` (${num(ev.m.volumen_ml_por_toma)} mL)` : ''} · ${ev.m.via.toLowerCase()}`)),
           marca && marca.a_tiempo ? h('span', { class: 'badge text-bg-success' }, 'a tiempo') : null, btn);

@@ -614,7 +614,30 @@
         unidad_dosis: p.unidad_dosis, via: VIAS_TXT[p.via] || p.via, frecuencia: p.frecuencia, ...freqDetalle(p.frecuencia), duracion_dosis_dias: p.duracion_dosis_dias,
         fecha_inicio_dosis: p.fecha_inicio_dosis, fecha_fin_dosis: finDosis(p), fecha_prescripcion: p.fecha_prescripcion, estado: p.estado, motivo: p.motivo,
         motivo_suspension: p.motivo_suspension, concentracion_mg_ml: p.concentracion_mg_ml, volumen_ml_por_toma: p.volumen_ml_por_toma,
-        dispensaciones: p.dispensaciones.map(({ tipo, fecha, cantidad, lote, caducidad }) => ({ tipo, fecha, cantidad, lote, caducidad })) })) };
+        dispensaciones: p.dispensaciones.map(({ tipo, fecha, cantidad, lote, caducidad }) => ({ tipo, fecha, cantidad, lote, caducidad })),
+        // Portfolio demo only: drawing of the medicine (window.FARM_DEMO_IMAGENES is set by tools/demo_portfolio.mjs).
+        id_imagen: (window.FARM_DEMO_IMAGENES || {})[p.id_medicamento] || null })) };
+  }
+
+  // Portfolio demo only: an approved «Explicación de tu tratamiento» for every patient, built from their current medication.
+  function textosPortalDemo(id) {
+    const h = historialPortal(id), ahora = new Date();
+    const activa = h.medicacion.filter((m) => ['pendiente', 'validada', 'dispensada'].includes(m.estado) && (!m.fecha_fin_dosis || new Date(m.fecha_fin_dosis) >= ahora));
+    const lista = [...new Set(activa.map((m) => m.medicamento))].join(', ');
+    let idioma = 'es';
+    try { idioma = localStorage.getItem('farm_idioma') || 'es'; } catch { /* sin almacenamiento */ }
+    const T = {
+      es: activa.length
+        ? `Ahora mismo estás en tratamiento con: ${lista}. Tómalo tal como se indica en cada tarjeta de abajo, a las horas marcadas. Si notas picor, ronchas, hinchazón o dificultad para respirar, avisa enseguida al personal de enfermería. Antes de que te llegue cada medicamento, tu farmacéutico revisa la dosis, tus alergias y tu función renal.`
+        : 'Ahora mismo no tienes medicación activa. Cuando tu médico te prescriba un tratamiento, aquí verás cómo tomarlo y qué vigilar.',
+      ca: activa.length
+        ? `Ara mateix estàs en tractament amb: ${lista}. Pren-lo tal com s'indica a cada targeta de sota, a les hores marcades. Si notes picor, butllofes, inflor o dificultat per respirar, avisa de seguida el personal d'infermeria. Abans que t'arribi cada medicament, el teu farmacèutic revisa la dosi, les teves al·lèrgies i la teva funció renal.`
+        : 'Ara mateix no tens medicació activa. Quan el teu metge et prescrigui un tractament, aquí veuràs com prendre’l i què vigilar.',
+      en: activa.length
+        ? `You are currently being treated with: ${lista}. Take it as shown on each card below, at the times given. If you notice itching, hives, swelling or difficulty breathing, tell the nursing staff straight away. Before each medicine reaches you, your pharmacist checks the dose, your allergies and your kidney function.`
+        : 'You have no active medication right now. When your doctor prescribes a treatment, you will see here how to take it and what to watch for.',
+    };
+    return [{ texto_final: T[idioma] || T.es, fecha_aprobado: iso(new Date(ahora - 3600000)) }];
   }
 
   const fetchReal = window.fetch.bind(window);
@@ -730,6 +753,7 @@
       const b = PACBASE(yoPac);
       if (ruta === '/portal/sesion') return ok({ tipo: 'paciente', paciente: { id_paciente: yoPac, nombre: b.nombre, apellidos: b.apellidos, fecha_nacimiento: b.fecha_nacimiento }, operaciones: ['portal.consultar'], csrf: 'demo' });
       if (ruta === '/portal/historial') return ok(historialPortal(yoPac));
+      if (ruta === '/portal/textos' && window.FARM_DEMO_RECLUTADOR) return ok(textosPortalDemo(yoPac));
       // ---- calendario de tomas (adherencia / puntos) ----
       const resumenPuntos = () => {
         const mias = TOMAS_ADH.filter((t) => t.id_paciente === yoPac);
@@ -839,6 +863,14 @@
     }
     if (ruta === '/sesion') return ok(datosYo());
     if (ruta === '/diccionarios') return ok(DICC);
+    // Portfolio demo only: the medicine drawings as an image catalogue (read-only).
+    if (window.FARM_DEMO_IMAGENES && (ruta === '/imagenes' || ruta.startsWith('/imagenes/'))) {
+      if (m !== 'GET') return err(403, 'DEMO_SOLO_LECTURA', 'En la demo del portfolio no se pueden subir ni retirar imágenes.');
+      if (qp('uso') && qp('uso') !== 'medicamento') return ok([]);
+      return ok(Object.entries(window.FARM_DEMO_IMAGENES).filter(([id]) => MED(id)).map(([id, f]) => ({ id_imagen: id, uso: 'medicamento',
+        id_medicamento: id, medicamento: MED(id).nombre, id_stock: null, url: `../img/${f}`, descripcion: null,
+        procedencia: 'Ilustración sintética propia', id_usuario: 'mriera', fecha: '2026-11-30 19:00' })));
+    }
     if (ruta === '/medicamentos') return ok(MEDS.filter((md) => md.activo !== false).map((md) => { const c = { ...md }; if (!(puede('coste.consultar') || puede('maestros.editar'))) delete c.coste_unitario; return c; }));
 
     // ---- pacientes ----
