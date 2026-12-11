@@ -51,13 +51,13 @@
 
   const OPS = {
     OPERATIVO: ['catalogo.consultar', 'cita.gestionar', 'constantes.registrar', 'devolucion.registrar', 'dispensacion.ejecutar', 'movimientos.consultar', 'paciente.consultar',
-      'resultados.consultar', 'stock.ajustar', 'stock.consultar', 'stock.entrada'],
+      'resultados.consultar', 'stock.ajustar', 'stock.consultar', 'stock.entrada', 'reposicion.quirofano'],
     CLINICO: ['alergia.registrar', 'alerta.forzar', 'alerta.resolver', 'catalogo.consultar', 'cita.gestionar', 'constantes.registrar', 'dispensacion.ejecutar', 'dosis.calcular',
       'maestros.editar', 'movimientos.consultar', 'paciente.consultar', 'portal.gestionar', 'prescripcion.crear', 'prescripcion.suspender', 'prescripcion.validar',
       'pruebas.solicitar', 'resultados.consultar', 'stock.ajustar', 'stock.consultar'],
     // Gestión clínica: gasto agregado (coste.agregado), sin coste por paciente, episodio, inventario ni precios.
-    GESTION: ['catalogo.consultar', 'coste.agregado', 'indicadores.consultar', 'paciente.consultar', 'resultados.consultar', 'stock.consultar'],
-    ECONOMICO: ['catalogo.consultar', 'coste.agregado', 'coste.consultar', 'maestros.editar', 'movimientos.consultar', 'paciente.consultar', 'stock.consultar'],
+    GESTION: ['catalogo.consultar', 'coste.agregado', 'coste.consultar', 'indicadores.consultar', 'paciente.consultar', 'resultados.consultar', 'stock.consultar'],
+    ECONOMICO: ['catalogo.consultar', 'coste.agregado', 'coste.consultar', 'coste.informes', 'maestros.editar', 'movimientos.consultar', 'paciente.consultar', 'stock.consultar'],
   };
   // Un solo usuario de personal (como en el servidor con ACCESO_USUARIOS=cmolina). Dentro, la pestaña
   // «Cambiar de perfil» deja usar los cuatro perfiles sin otra contraseña (PERFIL_SELECCIONABLE=1).
@@ -413,6 +413,40 @@
     return { ...b, edad: edadEn(b.fecha_nacimiento, ahora), episodio, estado, alergias: alergiasDe(id).map((a) => a.descripcion), posible_duplicado: dup };
   }
   const FG_DEMO = { 'PAC-0001': 95, 'PAC-0003': 29, 'PAC-0007': 18 };
+  // allergy_status de Urgencias (A), como en sql/02a: «unknown» = no se sabe si tiene alergias.
+  const ESTADO_ALERGIAS_DEMO = { 'PAC-0001': 'none_known', 'PAC-0002': 'unknown', 'PAC-0003': 'recorded', 'PAC-0004': 'none_known',
+    'PAC-0006': 'none_known', 'PAC-0007': 'recorded', 'PAC-0012': 'unknown' };
+  /** Caso 2 (como Reglas::alergiaNoComprobable): motivos por los que no se puede asegurar que no sea alérgico. */
+  function motivosAlergiaNoComprobable(id, med) {
+    const motivos = [];
+    if (ESTADO_ALERGIAS_DEMO[id] === 'unknown' && !alergiasDe(id).length) motivos.push('Urgencias tiene sus alergias como «desconocidas» y no hay ninguna registrada');
+    const dups = paciente(id)?.posible_duplicado || [];
+    if (dups.length) {
+      const suyas = [...new Set(dups.flatMap((d) => alergiasDe(d)).filter((a) => med.codigo_atc.startsWith(a.codigo_atc)).map((a) => a.codigo_atc))];
+      motivos.push(`hay un posible registro duplicado sin fusionar (${dups.join(', ')})${suyas.length ? ` que SÍ tiene alergia al grupo ${suyas.join(', ')} de este fármaco` : ''}`);
+    }
+    return motivos;
+  }
+  /** Caso 7 (como Vigilancia::potasio): potasio alto de C sobre tratamientos en curso que elevan el potasio. */
+  function vigilarPotasio() {
+    const activos = PRESC.filter((p) => MED(p.id_medicamento)?.eleva_potasio && ['pendiente', 'bloqueada', 'validada', 'dispensada'].includes(p.estado));
+    for (const pac of new Set(activos.map((p) => p.id_paciente))) {
+      const sol = (RESULTADOS[pac] || []).filter((r) => r.estado === 'validada' && r.parametros.some((q) => q.loinc === '2823-3'))
+        .sort((a, b) => a.fecha_resultado.localeCompare(b.fecha_resultado)).pop();
+      if (!sol) continue;
+      const k = parseFloat(sol.parametros.find((q) => q.loinc === '2823-3').valor.replace(',', '.'));
+      if (!(k > 5.0)) continue;
+      const lista = activos.filter((p) => p.id_paciente === pac);
+      const nombres = [...new Set(lista.map((p) => `${MED(p.id_medicamento).nombre} (${MED(p.id_medicamento).codigo_atc})`))];
+      const farmacos = nombres.length === 1 ? nombres[0] : `${nombres.slice(0, -1).join(', ')} y ${nombres[nombres.length - 1]}`;
+      const fecha = new Date(sol.fecha_resultado).toLocaleString('es-ES', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }).replace(',', '');
+      for (const p of lista) {
+        if (p.alertas.some((a) => a.tipo === 'interaccion_lab' && a.fuente_referencia === sol.id_solicitud)) continue;
+        alerta(p, 'interaccion_lab', 'aviso', `${k >= 6.5 ? 'VALOR CRÍTICO · Hiperpotasemia grave (critical potassium)' : 'Hiperpotasemia (elevated potassium)'} de probable origen farmacológico: potasio ${String(k).replace('.', ',')} mmol/L (módulo C, ${fecha}; normal ≤ 5,0). El paciente toma ${farmacos}, que ${nombres.length === 1 ? 'eleva' : 'elevan'} el potasio sérico. ${k >= 6.5 ? 'Avisar al médico responsable YA y valorar suspender' : 'Revisar si suspender o ajustar'} ${MED(p.id_medicamento).nombre} y controlar el potasio.`,
+          { valor_observado: k, unidad: 'mmol/L', fuente_modulo: 'C', fuente_referencia: sol.id_solicitud, fecha_dato: sol.fecha_resultado, fecha_generada: iso(new Date()) });
+      }
+    }
+  }
   const PESO_DEMO = { 'PAC-0004': 16.2 };
   const P = (nombre, valor, unidad, referencia, interpretacion, loinc) => ({ nombre, valor, unidad, referencia, interpretacion, loinc });
   const RESULTADOS = {
@@ -692,6 +726,15 @@
       const b = PACBASE(yoPac);
       return ok({ tipo: 'paciente', paciente: { id_paciente: yoPac, nombre: b.nombre, apellidos: b.apellidos, fecha_nacimiento: b.fecha_nacimiento }, operaciones: ['portal.consultar'], csrf: 'demo' });
     }
+    if (ruta === '/portal/sesion/qr' && m === 'POST') {
+      const a = typeof body.token === 'string' ? ACCESOS.find((q) => q.qr_token && q.qr_token === body.token && q.qr_caduca > iso(new Date())) : null;
+      if (!a) return err(401, 'QR_NO_VALIDO', 'Este código QR ha caducado o ya no es válido. Pide uno nuevo en Farmacia o entra con tu usuario y contraseña.');
+      Object.assign(a, { ultimo_acceso: iso(new Date()) });
+      guardar();
+      yoPac = a.id_paciente; yo = null;
+      const b = PACBASE(yoPac);
+      return ok({ tipo: 'paciente', paciente: { id_paciente: yoPac, nombre: b.nombre, apellidos: b.apellidos, fecha_nacimiento: b.fecha_nacimiento }, operaciones: ['portal.consultar'], csrf: 'demo' });
+    }
     if (ruta === '/portal/sesion' && m === 'POST') {
       const usuario = typeof body.usuario === 'string' ? body.usuario : '';
       const pass = typeof body.contrasena === 'string' ? body.contrasena : '';
@@ -720,8 +763,11 @@
       const credenciales = async (p, a) => {
         const numero = (p.id_paciente.match(/^(?:PAC-|P)0*([1-9]\d*)$/) || [])[1] || p.id_paciente;
         const contrasena = azar(10), pin = PIN_LLAMADA[numero] || pinAzar();
-        Object.assign(a, { hash: await hashear(contrasena), pin_hash: await hashear(pin), intentos: 0, bloqueado_hasta: 0, id_usuario_alta: yo, fecha_alta: iso(new Date()) });
-        return { id_paciente: p.id_paciente, nombre: p.nombre, apellidos: p.apellidos, usuario: a.usuario, contrasena, pin,
+        // Código del QR de acceso directo (30 días). En la demo se guarda tal cual: es una simulación en este navegador.
+        const qr_token = Array.from(crypto.getRandomValues(new Uint8Array(24)), (b) => b.toString(16).padStart(2, '0')).join('');
+        const qr_caduca = iso(new Date(Date.now() + 30 * 86400000));
+        Object.assign(a, { hash: await hashear(contrasena), pin_hash: await hashear(pin), qr_token, qr_caduca, intentos: 0, bloqueado_hasta: 0, id_usuario_alta: yo, fecha_alta: iso(new Date()) });
+        return { id_paciente: p.id_paciente, nombre: p.nombre, apellidos: p.apellidos, usuario: a.usuario, contrasena, pin, qr_token, qr_caduca,
           numero_llamada: numero, telefono_familiares: '93 694 20 28 (desactivado en la demo del portfolio)' };
       };
       if (!id && m === 'GET') {
@@ -863,6 +909,12 @@
     }
     if (ruta === '/sesion') return ok(datosYo());
     if (ruta === '/diccionarios') return ok(DICC);
+    // Diagrama relacional: generado de los CREATE TABLE de sql/ (tools/generar_diagrama_demo.mjs → diagrama-demo.js).
+    if (ruta === '/diagrama') return ok(window.FARM_DEMO_DIAGRAMA || { bases: {}, tablas: [], relaciones: [] });
+    // Pedidos de quirófano (Cirugía, E): en la demo no hay módulo de Cirugía conectado.
+    if (ruta === '/reposiciones' && !puede('reposicion.quirofano')) return sinPermiso('reposicion.quirofano');
+    if (ruta === '/reposiciones') return ok({ disponible: false, pedidos: [], motivo: 'En la demo no hay módulo de Cirugía conectado: aquí salen sus pedidos de reposición del botiquín de quirófano.' });
+    if (ruta.startsWith('/reposiciones/')) return err(503, 'NO_DISPONIBLE', 'En la demo no hay módulo de Cirugía conectado.');
     // Portfolio demo only: the medicine drawings as an image catalogue (read-only).
     if (window.FARM_DEMO_IMAGENES && (ruta === '/imagenes' || ruta.startsWith('/imagenes/'))) {
       if (m !== 'GET') return err(403, 'DEMO_SOLO_LECTURA', 'En la demo del portfolio no se pueden subir ni retirar imágenes.');
@@ -993,8 +1045,13 @@
       let bloqueos = 0;
       for (const a of alergiasDe(body.id_paciente).filter((q) => med.codigo_atc.startsWith(q.codigo_atc))) {
         const sev = a.criticidad === 'baja' ? 'aviso' : 'bloqueo';
-        alerta(p, 'alergia', sev, `Alergia a ${a.descripcion} (grupo ATC ${a.codigo_atc}, criticidad ${a.criticidad}). ${med.nombre} (${med.codigo_atc}) pertenece al grupo ${a.codigo_atc}.`, { id_alergia: a.id_alergia, atc_regla: a.codigo_atc });
+        const grupo = ATC_DESC[a.codigo_atc] ? ` (${ATC_DESC[a.codigo_atc]})` : '';
+        alerta(p, 'alergia', sev, `Grupo terapéutico implicado: ${a.codigo_atc}${grupo}. Alergia: ${a.descripcion} · criticidad ${String(a.criticidad).toUpperCase()}. ${med.nombre} (${med.codigo_atc}) pertenece a ese grupo${sev === 'bloqueo' ? '. No se puede dispensar sin una confirmación consciente y justificada' : ''}.`, { id_alergia: a.id_alergia, atc_regla: a.codigo_atc });
         if (sev === 'bloqueo') bloqueos++;
+      }
+      if (!p.alertas.some((a) => a.tipo === 'alergia')) {   // caso 2
+        const motivos = motivosAlergiaNoComprobable(body.id_paciente, med);
+        if (motivos.length) alerta(p, 'alergia', 'aviso', `No se puede comprobar la alergia a ${med.nombre} (${med.codigo_atc}): ${motivos.join('; ')}. Confirmar las alergias (paciente, familia, historia previa o Urgencias) antes de validar.`);
       }
       if (med.restringido) { alerta(p, 'restringido', 'bloqueo', `${med.nombre} es de uso restringido: requiere validación específica justificada.`); bloqueos++; }
       const fg = FG_DEMO[body.id_paciente] ?? null;
@@ -1007,6 +1064,7 @@
     }
     if (ruta === '/prescripciones/importar-urgencias' && m === 'POST') {
       if (!puede('prescripcion.validar')) return sinPermiso('prescripcion.validar');
+      vigilarPotasio();   // caso 7
       const importadas = [], omitidas = [];
       for (const o of ORDENES_A.filter((q) => !q.importada)) {
         const frec = FRECS.findIndex((fr) => fr.toLowerCase() === o.frequency.toLowerCase());
@@ -1097,6 +1155,7 @@
 
     // ---- alertas ----
     if (ruta === '/alertas' && m === 'GET') {
+      if ((qp('estado') || 'activa') === 'activa') vigilarPotasio();   // caso 7
       return ok(todasAlertas().filter((a) => a.estado === (qp('estado') || 'activa') && (!qp('tipo') || a.tipo === qp('tipo')) && (!qp('id_paciente') || a.id_paciente === qp('id_paciente')))
         .sort((a, b) => b.fecha_generada.localeCompare(a.fecha_generada)));
     }
@@ -1323,7 +1382,7 @@
 
     // ---- economía ----
     // Gasto agregado (resumen, consumo, informe): coste.agregado. Detalle (pacientes, episodios, inventario): coste.consultar.
-    const opCoste = ['/costes/resumen', '/costes/consumo', '/costes/informe'].includes(ruta) ? 'coste.agregado' : 'coste.consultar';
+    const opCoste = ruta === '/costes/informe' ? 'coste.informes' : ['/costes/resumen', '/costes/consumo'].includes(ruta) ? 'coste.agregado' : 'coste.consultar';
     if (ruta.startsWith('/costes/') && !puede(opCoste)) return sinPermiso(opCoste);
     if (ruta === '/costes/resumen') {
       const c = consumo(desde, hasta);

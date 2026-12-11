@@ -1,0 +1,136 @@
+# Memo de decisiones · Módulo B Farmacia
+
+Qué alternativas consideramos en los puntos clave del módulo y por qué elegimos lo que hay. Las decisiones de detalle, una por línea, están en la sección «Decisiones» de cada documento técnico (`docs/01` a `docs/05`).
+
+## 1. Tecnología: PHP sin framework y una web de una sola página sin librerías
+
+- **Alternativas:**
+  - un framework PHP (Laravel, Symfony) con Composer;
+  - un front con React o Vue y paso de compilación;
+  - PHP y JavaScript sin dependencias.
+- **Elegido:** PHP 8 sin framework (un enrutador propio de unas 50 líneas) y una página única con JavaScript sin librerías (rutas `#/…`), más Bootstrap 5 desde el CDN.
+- **Por qué:**
+  - El hosting del curso no tiene consola ni Composer: se sube por FTP.
+  - Cualquier miembro del grupo puede leer y mantener todo el código.
+  - No hay que compilar nada para desplegar.
+- **Coste:** más código propio (validación, enrutado, componentes) y sin las protecciones automáticas de un framework. Por eso la seguridad se ha aplicado a mano: consultas preparadas, `textContent`, CSP y CSRF.
+
+## 2. Dónde viven las reglas clínicas
+
+- **Alternativas:**
+  - en la pantalla;
+  - en PHP con los fármacos escritos en el código;
+  - en el servidor con las reglas como datos.
+- **Elegido:** solo en el servidor, y como **datos**: jerarquía ATC (`farm_atc`), reactividad cruzada (`farm_reactividad_cruzada`), umbrales de FG y severidad por medicamento, y dosis máximas.
+- **Por qué:**
+  - Si la pantalla decidiera, una prescripción enviada por la API de otro módulo se saltaría las reglas.
+  - Con las reglas en tablas, el farmacéutico las ajusta desde «Datos maestros» sin tocar código.
+  - Comparar por **código ATC**, y no por nombre, detecta una alergia a «penicilinas» (J01C) ante cualquier J01C….
+
+## 3. Qué hacer con un bloqueo
+
+- **Alternativas:**
+  - impedir siempre la dispensación;
+  - permitir saltarlo con un clic;
+  - permitir forzarlo con un control reforzado.
+- **Elegido:** el bloqueo se puede **forzar**, pero hay que marcar una casilla de confirmación y escribir una justificación de al menos 20 caracteres. La API y un `CHECK` de la base lo vuelven a comprobar, y queda registrado quién lo hizo. Forzar devuelve la prescripción a `pendiente`, no la valida.
+- **Por qué:** en clínica hay situaciones legítimas (alergia dudosa, sin alternativa). Prohibirlo empujaría a trabajar fuera del sistema; un clic lo vaciaría de sentido. La «tasa de forzado» de los indicadores permite vigilar el abuso.
+
+## 4. Datos que faltan de otros módulos
+
+- **Alternativas:**
+  - no dejar prescribir sin el FG de C;
+  - ignorar la regla renal si no hay dato;
+  - avisar igualmente.
+- **Elegido:** si C no responde, no tiene FG o el dato tiene más de 72 h, la alerta renal se genera **igualmente**, con la severidad propia del fármaco («FG no disponible»).
+- **Por qué:** ante la duda, revisión. Bloquear todo por una caída de C pararía la Farmacia; ignorarlo sería inseguro.
+
+## 5. Integración con los otros módulos
+
+- **Alternativas:**
+  - solo la API JSON, como decía el contrato v1.0;
+  - leer directamente las tablas de los demás;
+  - una solución mixta.
+- **Elegido:** mixta.
+  - B **expone** su API JSON v1 (prescripciones, alergias, ficha, partida de coste del episodio).
+  - Para **leer** a los demás usa **vistas de solo lectura** sobre sus bases en el servidor común: episodios, alergias y órdenes de A, resultados de C, cama y aislamiento de D.
+  - Para C se puede elegir la fuente: base, API o fichero de prueba.
+- **Por qué:**
+  - En el servidor del curso los otros grupos guardan los datos en sus tablas y no todos publican API.
+  - Las vistas aíslan a B de sus nombres de columna: si cambian, solo se toca la vista.
+  - Cada lectura va protegida: si falla, la pantalla sigue y dice qué falta.
+- Los cambios respecto al contrato están en «Contrato de interfaz».
+
+## 6. Dispensación y coste
+
+- **Alternativas:**
+  - FIFO (el lote más antiguo);
+  - que el técnico elija el lote;
+  - FEFO (el que caduca antes).
+- **Elegido:** **FEFO** automático, saltando los lotes caducados, y repartiendo entre lotes si hace falta.
+- **Por qué:** reduce la merma por caducidad y evita dispensar un lote caducado.
+- **Sobre el coste:** se guarda en cada movimiento, con el precio del momento, y el gasto es **neto** (dispensado − devuelto). Así un cambio de precio no altera los informes pasados y las devoluciones restan.
+
+## 7. Analítica e «IA»
+
+- **Alternativas:**
+  - un modelo de lenguaje externo, como la API de Claude;
+  - un traductor por reglas;
+  - no ofrecer preguntas en lenguaje natural.
+- **Elegido:** un traductor **por reglas** (lenguaje natural → SQL) con un vocabulario acotado, un validador que solo admite `SELECT` de tablas permitidas, una transacción `READ ONLY`, la SQL visible y la consulta registrada en la auditoría. Los textos al paciente se generan **con plantilla** y siempre los aprueba un farmacéutico.
+- **Por qué:** un modelo externo necesita una clave de API en el servidor, el SDK (con Composer) y el visto bueno del profesorado, y enviaría datos fuera. El validador y la transacción de solo lectura ya están preparados por si más adelante se conecta un modelo.
+- **Límites:** solo entiende las preguntas previstas. Todo lo generado se marca en violeta («Generado automáticamente»).
+- **Ampliación (diciembre):** sin añadir dependencias, el vocabulario reconoce familias terapéuticas por ATC (antibióticos, penicilinas, corticoides, anticoagulantes, analgésicos…), palabras en catalán e inglés, más periodos (ayer, semana o mes pasado, este año, últimas N semanas o meses) y el estado de las prescripciones. Los meses se comparan como palabra entera («mayor» ya no se lee como «mayo»).
+
+## 8. Acceso y perfiles
+
+- **Alternativas:**
+  - un usuario con contraseña por perfil;
+  - un acceso único con selector de perfil;
+  - entrar sin contraseña.
+- **Elegido:**
+  - El **acceso es único** para el personal y luego se elige perfil.
+  - **Cada perfil actúa como su usuario** (`apons`, `cmolina`, `mriera`, `xtorres`), así que la auditoría muestra a la persona.
+  - El modo sin contraseña existe solo como ajuste temporal (`SIN_LOGIN`) y la web avisa cuando está activo.
+- **Por qué:** facilita la demostración de los cuatro perfiles sin perder la trazabilidad. Los permisos se comprueban en el servidor en cada petición.
+
+## 9. Portal del paciente y teléfono
+
+- **Alternativas:** autorregistro del paciente, o alta hecha por el farmacéutico.
+- **Elegido:**
+  - Alta **por el farmacéutico**, que genera el usuario, la contraseña y un PIN telefónico.
+  - Se ven una sola vez y en la base solo se guarda el hash.
+  - Hay bloqueo tras varios intentos fallidos.
+  - El portal solo muestra lo aprobado.
+- **Por qué:** evita que alguien se registre como otro paciente y mantiene al profesional como filtro de la información clínica.
+
+## 10. Despliegue y evolución de la base
+
+- **Alternativas:**
+  - ejecutar los scripts SQL a mano en cada cambio;
+  - un instalador web;
+  - que la base se actualice sola.
+- **Elegido:** que la base se **actualice sola**. `Esquema::VERSION` marca la versión, y la primera petición tras subir el código crea lo que falta y añade las columnas necesarias a las tablas del profesor, **sin borrar ni renombrar** nada. `tools/preparar_despliegue.mjs` genera un paquete sin credenciales.
+- **Por qué:** el hosting no tiene consola, y así nunca se sube por error un `config/` con contraseñas.
+
+## 11. Imágenes
+
+- **Alternativas:**
+  - fotos de catálogos comerciales;
+  - fotos propias;
+  - dibujos sintéticos.
+- **Elegido:** **dibujos sintéticos generados por código** para los 26 medicamentos y avatares sintéticos para los pacientes. Las imágenes que se suban después exigen declarar su procedencia.
+- **Por qué:** el proyecto prohíbe imágenes de pacientes reales. Así se evitan problemas de licencia y cada fármaco se reconoce por su color y forma.
+- **Medicamentos nuevos:** el dibujo de la caja vive en la propia web, así que un medicamento añadido desde «Administrar tablas maestras» ya se ve con su caja (mismo diseño y tipografía). En «Imágenes», un botón crea y sube las que faltan como PNG, con su procedencia, para que también las vea el paciente.
+
+## 12. Color del módulo: verde en lugar del azul marino común
+
+- **Alternativas:**
+  - el azul marino común del proyecto (`#0b2540`) en el menú y la barra superior;
+  - un color propio del módulo.
+- **Elegido:** **verde bosque** (`--t-lateral: #134235`, tema «Forest & Mint» en `web/tema.css`), con menta para los acentos. Es una desviación consciente: el módulo ya era verde desde la primera versión (`--farm-verde: #0b6e4f` en `app.css`).
+- **Por qué:**
+  - El verde es el color reconocible de la farmacia (la cruz verde), así que se sabe de un vistazo en qué módulo se está.
+  - En un sistema de cinco módulos que se abren a la vez, un color distinto ayuda a no prescribir ni validar en la ventana equivocada.
+  - Lo común se mantiene: la estructura de pantallas, los colores de estado (rojo bloqueo, ámbar aviso, verde correcto) y que ningún dato se indica solo con color.
+- **Coste y vuelta atrás:** se aparta de la imagen común del hospital. Si el profesorado pide uniformidad, basta con cambiar `--t-lateral` y `--t-lateral-2` en `web/tema.css` (o quitar `tema.css`); no afecta a textos, permisos ni comportamiento.

@@ -95,7 +95,7 @@ async function api(metodo, ruta, cuerpo) {
   if (!r.ok) {
     const e = new Error(j?.error?.mensaje || `Error HTTP ${r.status}`);
     Object.assign(e, { estado: r.status, codigo: j?.error?.codigo || 'HTTP', detalles: j?.error?.detalles });
-    if (r.status === 401 && ruta !== '/sesion' && ruta !== '/portal/sesion') { cerrarLocal(); ir('/entrar'); }
+    if (r.status === 401 && ruta !== '/sesion' && ruta !== '/portal/sesion' && ruta !== '/portal/sesion/qr') { cerrarLocal(); ir('/entrar'); }
     throw e;
   }
   return j.data;
@@ -187,9 +187,33 @@ const kpi = (valor, etiqueta, icon, color = 'primary') => h('div', { class: 'col
   h('div', { class: `card kpi kpi-${color} h-100 shadow-sm` }, h('div', { class: 'card-body' },
     h('div', { class: 'kpi-icono mb-2' }, icono(icon)), h('div', { class: 'valor' }, valor), h('div', { class: 'etiqueta' }, etiqueta))));
 
+/** Alergia que bloquea y sigue activa: el cuaderno (caso 3) exige una alerta explícita, no un texto pequeño. */
+const esAlergiaBloqueante = (a) => a.tipo === 'alergia' && a.severidad === 'bloqueo' && a.estado === 'activa';
+
+function bannerAlergia(a) {
+  return h('li', { class: 'alert alert-danger border-2 border-danger mb-2', role: 'alert' },
+    h('div', { class: 'd-flex align-items-center gap-2 fw-bold fs-5 mb-1' }, icono('exclamation-octagon-fill'),
+      ' ALERGIA · NO DISPENSAR',
+      a.atc_regla ? h('span', { class: 'badge text-bg-danger mono ms-1' }, 'Grupo ATC ', a.atc_regla) : null),
+    h('div', { class: 'fw-semibold' }, a.mensaje),
+    h('div', { class: 'small mt-2' }, icono('info-circle'),
+      ' Lo correcto es rechazarla y prescribir la alternativa. Solo si la decisión clínica es continuar: «Continuar pese a la alergia», con confirmación consciente y justificación.'));
+}
+
+/** Caso 7: potasio crítico de C relacionado con fármacos que lo elevan (marca de C o K ≥ 6,5). */
+const esPotasioCritico = (a) => a.tipo === 'interaccion_lab' && a.estado === 'activa'
+  && (/^VALOR CRÍTICO/.test(a.mensaje || '') || (/hiperpotasemia/i.test(a.mensaje || '') && Number(a.valor_observado) >= 6.5));
+
+function bannerPotasioCritico(a) {
+  return h('li', { class: 'alert alert-danger border-2 border-danger mb-2', role: 'alert' },
+    h('div', { class: 'd-flex align-items-center gap-2 fw-bold fs-5 mb-1' }, icono('activity'), ' POTASIO CRÍTICO',
+      a.valor_observado != null ? h('span', { class: 'badge text-bg-danger ms-1' }, `K ${String(a.valor_observado).replace('.', ',')} mmol/L`) : null),
+    h('div', { class: 'fw-semibold' }, a.mensaje));
+}
+
 function listaAlertas(alertas) {
   if (!alertas?.length) return h('p', { class: 'text-success small mb-0' }, icono('check-circle'), ' Sin alertas');
-  return h('ul', { class: 'list-unstyled mb-0' }, alertas.map((a) =>
+  return h('ul', { class: 'list-unstyled mb-0' }, alertas.map((a) => esAlergiaBloqueante(a) ? bannerAlergia(a) : esPotasioCritico(a) ? bannerPotasioCritico(a) :
     h('li', { class: `alerta-item sev-${a.severidad} mb-2 ${a.estado !== 'activa' ? 'cerrada' : ''}` },
       badgeSev(a.severidad), ' ', h('span', { class: 'badge text-bg-light border' }, a.tipo),
       a.atc_regla ? h('span', { class: 'badge text-bg-light border mono ms-1' }, 'ATC ', a.atc_regla) : null,
@@ -240,14 +264,130 @@ function tarjetaPrescripcion(p, acciones = []) {
 
 // ---- imagen del medicamento (dibujo sintético subido en «Imágenes»): ayuda a reconocerlo y evitar confusiones ----
 
-/** Mapa id_medicamento → url de su imagen más reciente (personal). Se pide una vez por sesión. */
+// <caja-medicamento> ------------------------------------------------------------------------------------------
+// Dibujo de la CAJA del medicamento (480×360): el mismo para la web y para tools/generar_imagenes_medicamentos.mjs,
+// que lee este bloque tal cual. No usa nada de fuera del bloque. m = { id, nombre, principio, atc, via, viaNombre,
+// presentacion, unidad }. Tipografía Segoe UI (la de Windows, como las imágenes ya subidas).
+function cajaMedicamentoSvg(m) {
+  const W = 480, H = 360;
+  // Color de la caja por grupo terapéutico (1.ª letra ATC). Sin rojo: es de las alertas.
+  const GRUPOS = { A: '#2a7a5e', B: '#8a5a2b', C: '#2f6fd0', H: '#7a55c6', J: '#0b7f77', L: '#4a5d8f', M: '#a35f1c', N: '#1f5f99', R: '#3a7ea6' };
+  const VIAS = { IV: 'Vía intravenosa', VO: 'Vía oral', SC: 'Vía subcutánea', INH: 'Vía inhalatoria' };
+  const FORMAS = { vial: 'viales', comprimido: 'comprimidos', capsula: 'cápsulas', frasco: 'frasco', jeringa: 'jeringas precargadas',
+    ampolla: 'ampollas', envase_unidosis: 'envases unidosis' };
+  const UNIDADES_CAJA = { vial: 10, comprimido: 30, capsula: 30, frasco: 1, jeringa: 10, ampolla: 10, envase_unidosis: 20 };
+  const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  const partir = (texto, max) => {   // líneas de como mucho `max` caracteres, por palabras
+    const lineas = [];
+    let actual = '';
+    for (const p of texto.split(' ')) {
+      if (actual && (actual + ' ' + p).length > max) { lineas.push(actual); actual = p; } else actual = actual ? actual + ' ' + p : p;
+    }
+    if (actual) lineas.push(actual);
+    return lineas;
+  };
+  const barras = (id, x, y, alto) => {   // rayas tipo código de barras, decorativas (no es un código real)
+    let semilla = [...id].reduce((a, c) => a * 31 + c.charCodeAt(0), 7) >>> 0;
+    let out = '', cx = x;
+    for (let i = 0; i < 34; i++) {
+      semilla = (semilla * 1103515245 + 12345) >>> 0;
+      const w = 1 + (semilla >>> 29) % 3;
+      if (i % 2 === 0) out += `<rect x="${cx}" y="${y}" width="${w}" height="${alto}" fill="#14213d"/>`;
+      cx += w + 1;
+    }
+    return out;
+  };
+
+  const atc = String(m.atc || '');
+  const principio = String(m.principio || m.nombre || '');
+  const color = GRUPOS[atc[0]] || '#5b6b82';
+  // Caja en perspectiva: cara frontal (FX,FY,FW,FH) + tapa y lateral desplazados (DX,DY).
+  const FX = 34, FY = 92, FW = 318, FH = 212, DX = 88, DY = -52;
+  const tapa = `${FX},${FY} ${FX + DX},${FY + DY} ${FX + FW + DX},${FY + DY} ${FX + FW},${FY}`;
+  const lado = `${FX + FW},${FY} ${FX + FW + DX},${FY + DY} ${FX + FW + DX},${FY + FH + DY} ${FX + FW},${FY + FH}`;
+  const ladoBanda = `${FX + FW},${FY} ${FX + FW + DX},${FY + DY} ${FX + FW + DX},${FY + DY + 40} ${FX + FW},${FY + 40}`;
+
+  const nombre = partir(principio, 17);
+  const tam = nombre.length > 1 ? 25 : (principio.length > 13 ? 27 : 31);
+  const y0 = FY + 76;
+  const lineasNombre = nombre.slice(0, 2).map((l, i) =>
+    `<text x="${FX + 18}" y="${y0 + i * (tam + 3)}" font-size="${tam}" font-weight="800" fill="#14213d">${esc(l)}</text>`).join('');
+  const yDosis = y0 + (Math.min(nombre.length, 2) - 1) * (tam + 3) + 30;
+  // Dosis destacada a partir del nombre del catálogo («Cefazolina 2 g IV» → «2 g»).
+  // «mL» o «ml» (los de Cirugía se dieron de alta en minúsculas) y también «mcg».
+  const dm = String(m.nombre || '').match(/\d[\d.,/]*\s?(?:(?:mg|mcg)\/\d+\s?ml|mcg|mg|g|%|UI\/ml)(?:\s?\/\s?\d+)?/i);
+  const d = dm ? dm[0] : '';
+  const lineaDosis = d ? `<text x="${FX + 18}" y="${yDosis}" font-size="22" font-weight="700" fill="${color}">${esc(d)}</text>` : '';
+  const yPres = d ? yDosis + 22 : yDosis;
+  const cantidad = UNIDADES_CAJA[m.unidad] ?? 1;
+  const forma = FORMAS[m.unidad] || m.unidad || '';
+  const lineaPres = `<text x="${FX + 18}" y="${yPres}" font-size="13.5" fill="#3d4b63">${esc(m.presentacion || '')} · ${cantidad} ${esc(forma)}</text>`;
+  const via = VIAS[m.via] || (m.viaNombre ? `Vía ${String(m.viaNombre).toLowerCase()}` : (m.via || ''));
+
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" font-family="Segoe UI, Arial, sans-serif">
+  <defs>
+    <linearGradient id="fondo" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f4f6fa"/><stop offset="1" stop-color="#e6ebf2"/></linearGradient>
+  </defs>
+  <rect width="${W}" height="${H}" fill="url(#fondo)"/>
+  <ellipse cx="${FX + FW / 2 + 40}" cy="${FY + FH + 14}" rx="205" ry="13" fill="#14213d" opacity=".12"/>
+  <!-- tapa y lateral -->
+  <polygon points="${tapa}" fill="#eef1f6" stroke="#c3ccd8" stroke-width="1.2" stroke-linejoin="round"/>
+  <line x1="${FX + DX * 0.5}" y1="${FY + DY * 0.5}" x2="${FX + FW + DX * 0.5}" y2="${FY + DY * 0.5}" stroke="#d3dae4" stroke-width="1"/>
+  <polygon points="${lado}" fill="#dfe4ec" stroke="#c3ccd8" stroke-width="1.2" stroke-linejoin="round"/>
+  <polygon points="${ladoBanda}" fill="${color}" opacity=".85"/>
+  <!-- cara frontal -->
+  <rect x="${FX}" y="${FY}" width="${FW}" height="${FH}" fill="#fff" stroke="#c3ccd8" stroke-width="1.2"/>
+  <rect x="${FX}" y="${FY}" width="${FW}" height="40" fill="${color}"/>
+  <text x="${FX + 18}" y="${FY + 26}" font-size="13" font-weight="700" fill="#fff" letter-spacing="1.5">USO HOSPITALARIO</text>
+  <text x="${FX + FW - 16}" y="${FY + 26}" font-size="13" text-anchor="end" fill="#fff" font-family="Consolas, monospace">${esc(atc)}</text>
+  ${lineasNombre}
+  ${lineaDosis}
+  ${lineaPres}
+  <rect x="${FX}" y="${FY + FH - 40}" width="${FW}" height="40" fill="#f3f5f9"/>
+  <line x1="${FX}" y1="${FY + FH - 40}" x2="${FX + FW}" y2="${FY + FH - 40}" stroke="${color}" stroke-width="3"/>
+  <text x="${FX + 18}" y="${FY + FH - 15}" font-size="12.5" font-weight="600" fill="#14213d">${esc(via)}</text>
+  ${barras(String(m.id || ''), FX + FW - 112, FY + FH - 33, 22)}
+  <text x="${W - 14}" y="${H - 12}" font-size="10.5" text-anchor="end" fill="#8392a7">Imagen sintética · no es una foto real · ${esc(m.id || '')}</text>
+</svg>`;
+}
+// </caja-medicamento> -----------------------------------------------------------------------------------------
+
+/**
+ * Datos de la caja a partir de una fila de /medicamentos. El servidor ya da la vía como abreviatura («IV»);
+ * la demo da id_via, que se traduce con /diccionarios.
+ */
+function datosCaja(m) {
+  const v = (S.dicc?.vias || []).find((x) => (typeof m.via === 'string' ? x.abreviatura === m.via : x.id_via === m.id_via));
+  return { id: m.id_medicamento, nombre: m.nombre, principio: m.principio_activo || m.nombre, atc: m.codigo_atc,
+    via: v?.abreviatura || (typeof m.via === 'string' ? m.via : ''), viaNombre: v?.nombre || '', presentacion: m.presentacion, unidad: m.unidad_presentacion };
+}
+const urlCaja = (m) => `data:image/svg+xml;charset=utf-8,${encodeURIComponent(cajaMedicamentoSvg(datosCaja(m)))}`;
+
+/** PNG 480×360 de la caja (lo que admite «Imágenes»): el navegador dibuja el SVG en un lienzo. */
+async function pngCaja(m) {
+  const img = new Image();
+  img.src = urlCaja(m);
+  await img.decode();
+  const lienzo = h('canvas', { width: '480', height: '360' });
+  lienzo.getContext('2d').drawImage(img, 0, 0, 480, 360);
+  return new Promise((ok, mal) => lienzo.toBlob((b) => (b ? ok(b) : mal(new Error('No se ha podido crear la imagen.'))), 'image/png'));
+}
+
+/**
+ * Mapa id_medicamento → url de su imagen más reciente (personal). Se pide una vez por sesión.
+ * Un medicamento sin imagen subida (p. ej. uno nuevo de «Administrar tablas maestras») enseña su caja dibujada.
+ */
 async function mapaImagenes(forzar = false) {
   if (S.imgMed && !forzar) return S.imgMed;
   S.imgMed = {};
   if (!puede('catalogo.consultar')) return S.imgMed;
   try {
     for (const i of await api('GET', '/imagenes?uso=medicamento')) if (!S.imgMed[i.id_medicamento]) S.imgMed[i.id_medicamento] = `${API}/${i.url}`;
-  } catch { /* sin imágenes: se ve el texto */ }
+  } catch { /* sin imágenes subidas: se dibujan todas */ }
+  try {
+    if (!S.dicc) S.dicc = await api('GET', '/diccionarios');
+    for (const m of await api('GET', '/medicamentos')) if (!S.imgMed[m.id_medicamento]) S.imgMed[m.id_medicamento] = urlCaja(m);
+  } catch { /* sin catálogo: se ve el texto */ }
   return S.imgMed;
 }
 
@@ -280,7 +420,7 @@ function filtroPeriodo(alCambiar) {
 // ================================================================ LOGIN
 
 function vistaEntrar() {
-  let modo = S.modoEntrada || 'personal';   // 'personal' (Farmacia) o 'paciente' (portal)
+  let modo = S.qrError ? 'paciente' : (S.modoEntrada || 'personal');   // 'personal' (Farmacia) o 'paciente' (portal)
   const usuario = input('usuario', { autocomplete: 'username', required: true, autocapitalize: 'none', spellcheck: 'false', id: 'login-usuario' });
   const pass = input('contrasena', { type: 'password', autocomplete: 'current-password', required: true, id: 'login-contrasena' });
   const err = h('div');
@@ -324,6 +464,10 @@ function vistaEntrar() {
   campoUsuario = campo('Usuario', usuario);
   pintarPestanas();
   const f = h('form', { novalidate: true }, pestanas, ayuda, campoUsuario, campoPass, err, btn);
+  if (S.qrError) {   // se ha escaneado un QR caducado o anulado
+    err.replaceChildren(h('div', { class: 'alert alert-warning py-2' }, icono('qr-code'), ' ', S.qrError));
+    S.qrError = null;
+  }
   // Al enviar, la contraseña vuelve a quedar oculta.
   f.addEventListener('submit', () => { if (pass.type !== 'password') ojo.click(); }, true);
   f.addEventListener('submit', async (ev) => {
@@ -332,7 +476,7 @@ function vistaEntrar() {
       btn.disabled = true;
       try {
         const dp = await api('POST', '/portal/sesion/directa');
-        S.yo = dp; S.csrf = dp.csrf; mostrarMarco(true); ir(inicioPerfil());
+        S.yo = dp; S.csrf = dp.csrf; cerrarGruposMenu(); mostrarMarco(true); ir(inicioPerfil());
       } catch (e) { err.replaceChildren(cajaError(e)); }
       finally { btn.disabled = false; }
       return;
@@ -341,7 +485,7 @@ function vistaEntrar() {
       btn.disabled = true;
       try {
         const d = await api('POST', '/sesion/directa');
-        S.yo = d; S.csrf = d.csrf;
+        S.yo = d; S.csrf = d.csrf; cerrarGruposMenu();
         mostrarMarco(true);
         ir('/perfil');
       } catch (e) { err.replaceChildren(cajaError(e)); }
@@ -355,7 +499,7 @@ function vistaEntrar() {
         const limpiaP = pass.value.replace(/^[\s​-‍﻿]+|[\s​-‍﻿]+$/g, '');
         const dp = await api('POST', '/portal/sesion', { usuario: usuario.value.trim().toLowerCase(), contrasena: limpiaP });
         pass.value = '';
-        S.yo = dp; S.csrf = dp.csrf;
+        S.yo = dp; S.csrf = dp.csrf; cerrarGruposMenu();
         mostrarMarco(true);
         ir(inicioPerfil());
         return;
@@ -364,7 +508,7 @@ function vistaEntrar() {
       const limpia = pass.value.replace(/^[\s​-‍﻿]+|[\s​-‍﻿]+$/g, '');
       const d = await api('POST', '/sesion', { usuario: usuario.value.trim().toLowerCase(), contrasena: limpia });
       pass.value = '';
-      S.yo = d; S.csrf = d.csrf;
+      S.yo = d; S.csrf = d.csrf; cerrarGruposMenu();
       mostrarMarco(true);
       ir(inicioPerfil());
     } catch (e) {
@@ -439,6 +583,75 @@ async function vistaDispensacion() {
   vista().replaceChildren(
     cabecera('Dispensación', 'Solo prescripciones ya validadas por el farmacéutico. Se consume primero el lote que caduca antes; nunca uno caducado.',
       h('div', {}, h('label', { class: 'form-label small mb-1', for: 'alm-disp' }, 'Almacén'), almacen)),
+    resultado, cont);
+  await recargar();
+}
+
+/** Pedidos de reposición del botiquín de quirófano de Cirugía (E): sin paciente, se dispensan por lotes (FEFO) a «Quirófano». */
+async function vistaPedidosQuirofano() {
+  await cargarDiccionarios();
+  const cont = h('div');
+  const resultado = h('div');
+  const almacen = select('id_almacen', S.dicc.almacenes.map((a) => [a.id_almacen, `${a.id_almacen} · ${a.nombre}`]), 'ALM-CEN');
+  almacen.id = 'alm-repo';
+  const todas = h('input', { class: 'form-check-input', type: 'checkbox', id: 'repo-todas' });
+  const estadoE = { Solicitada_Farmacia: ['warning', 'Solicitada'], Dispensada_Farmacia: ['success', 'Dispensada'], Recibida_Quirofano: ['secondary', 'Recibida en quirófano'], Cancelada: ['danger', 'Cancelada'] };
+  const recargar = async () => {
+    try {
+      const r = await api('GET', `/reposiciones${todas.checked ? '?todas=1' : ''}`);
+      if (!r.disponible) { cont.replaceChildren(h('div', { class: 'alert alert-warning' }, icono('plug'), ' ', r.motivo)); return; }
+      cont.replaceChildren(tabla(['Pedido', 'Fecha', 'Medicamento', 'Cantidad', 'Stock (ALM-CEN)', 'Pedido por', 'Estado', ''], r.pedidos, (p) => {
+        const [color, txt] = estadoE[p.estado_origen] || ['secondary', p.estado_origen];
+        const estado = p.estado_farmacia
+          ? h('span', { class: `badge text-bg-${p.estado_farmacia === 'dispensada' ? 'success' : 'danger'}`, title: p.motivo_farmacia || '' },
+            p.estado_farmacia === 'dispensada' ? 'Dispensada por Farmacia' : 'Rechazada por Farmacia')
+          : h('span', { class: `badge text-bg-${color}` }, txt);
+        const acciones = [];
+        if (p.pendiente && puede('dispensacion.ejecutar')) {
+          const btn = h('button', { class: 'btn btn-sm btn-success', disabled: !p.medicamento }, icono('box-arrow-right'), ' Dispensar');
+          btn.addEventListener('click', async () => {
+            btn.disabled = true; limpiarMensajes();
+            try {
+              const x = await api('POST', `/reposiciones/E/${p.id_externo}/dispensar`, { id_almacen: almacen.value });
+              resultado.replaceChildren(h('div', { class: 'card border-success mb-4' },
+                h('div', { class: 'card-header text-bg-success' }, icono('check-circle'), ` ${x.codigo} dispensado · ${x.cantidad} × ${x.medicamento} a Quirófano`),
+                h('div', { class: 'card-body' },
+                  tabla(['Movimiento', 'Lote', 'Caducidad', 'Cantidad'], x.movimientos,
+                    (m) => [h('span', { class: 'mono' }, m.id_mov), h('span', { class: 'mono' }, m.lote), m.caducidad, m.cantidad]),
+                  h('p', { class: 'small mt-2 mb-0' }, `Stock restante en el almacén: ${x.stock_restante}`))));
+              recargar();
+            } catch (e) { mostrarError(e); btn.disabled = false; }
+          });
+          const rech = h('button', { class: 'btn btn-sm btn-outline-danger ms-1' }, icono('x-circle'), ' Rechazar');
+          rech.addEventListener('click', () => {
+            const motivo = h('textarea', { class: 'form-control', rows: '3', id: 'mot-repo', maxlength: '255' });
+            modal({
+              titulo: `Rechazar ${p.codigo}`, boton: 'Rechazar', peligro: true,
+              cuerpo: [h('p', { class: 'small' }, `${p.cantidad} × ${p.medicamento_texto}. Queda registrado en Farmacia con el motivo.`),
+                h('label', { class: 'form-label', for: 'mot-repo' }, 'Motivo'), motivo],
+              valido: () => motivo.value.trim().length >= 5,
+              alConfirmar: async () => {
+                await api('POST', `/reposiciones/E/${p.id_externo}/rechazar`, { motivo: motivo.value.trim() });
+                toast(`${p.codigo} rechazado`, 'warning'); recargar();
+              },
+            });
+          });
+          acciones.push(btn, rech);
+        }
+        return [h('span', { class: 'mono' }, p.codigo), fechaHora(p.fecha_solicitud),
+          h('div', {}, p.medicamento ? p.medicamento.nombre : h('span', { class: 'text-danger' }, p.medicamento_texto, ' (no está en el catálogo)'),
+            h('div', { class: 'small text-body-secondary mono' }, [p.id_medicamento || p.medicamento?.id_medicamento, p.codigo_atc].filter(Boolean).join(' · '))),
+          p.cantidad, p.stock_disponible === null ? '—' : h('span', { class: p.stock_disponible < p.cantidad ? 'text-danger fw-semibold' : '' }, p.stock_disponible),
+          p.solicitado_por, estado, h('div', { class: 'text-nowrap' }, acciones)];
+      }, { vacia: todas.checked ? 'Cirugía no ha hecho pedidos.' : 'No hay pedidos de quirófano pendientes.' }));
+    } catch (e) { mostrarError(e); }
+  };
+  todas.addEventListener('change', recargar);
+  vista().replaceChildren(
+    cabecera('Pedidos de quirófano', 'Reposición del botiquín de quirófano que pide Cirugía. Sin paciente: se dispensa por lotes (primero el que caduca antes) con destino «Quirófano».',
+      h('div', { class: 'd-flex align-items-end gap-3' },
+        h('div', { class: 'form-check mb-2' }, todas, h('label', { class: 'form-check-label small', for: 'repo-todas' }, 'Ver también los atendidos')),
+        h('div', {}, h('label', { class: 'form-label small mb-1', for: 'alm-repo' }, 'Almacén'), almacen))),
     resultado, cont);
   await recargar();
 }
@@ -537,22 +750,34 @@ function modalBaja(s, alTerminar) {
 
 // ================================================================ CLÍNICO (farmacéutico)
 
-function modalForzar(alerta, alTerminar) {
+/** Forzar un bloqueo. Acepta varias alertas del mismo tipo (p. ej. dos «dosis_maxima» antiguas): una sola justificación para todas. */
+function modalForzar(alertas, alTerminar) {
+  const lista = Array.isArray(alertas) ? alertas : [alertas];
+  const alerta = lista[0];
+  const alergia = alerta.tipo === 'alergia';
   const conf = h('input', { class: 'form-check-input', type: 'checkbox', id: 'conf-forzar' });
+  // Alergia (caso 3): una segunda casilla obliga a leer el grupo terapéutico concreto antes de continuar.
+  const conf2 = alergia ? h('input', { class: 'form-check-input', type: 'checkbox', id: 'conf-forzar-2' }) : null;
   const just = h('textarea', { class: 'form-control', rows: '4', id: 'just-forzar', maxlength: '1000',
-    placeholder: 'Motivo clínico por el que el beneficio supera el riesgo, alternativas valoradas, medidas tomadas…' });
+    placeholder: alergia
+      ? 'Por qué se mantiene pese a la alergia: alergia dudosa o no confirmada, sin alternativa, beneficio vital, medidas tomadas (premedicación, vigilancia)…'
+      : 'Motivo clínico por el que el beneficio supera el riesgo, alternativas valoradas, medidas tomadas…' });
   const cont = h('div', { class: 'form-text' }, '0 / 20 caracteres mínimo');
   just.addEventListener('input', () => { cont.textContent = `${just.value.trim().length} / 20 caracteres mínimo`; });
   modal({
-    titulo: 'Saltar un bloqueo', boton: 'Forzar bloqueo', peligro: true,
+    titulo: alergia ? 'Continuar pese a una alergia' : 'Saltar un bloqueo', boton: alergia ? 'Continuar pese a la alergia' : 'Forzar bloqueo', peligro: true,
     cuerpo: [
-      h('div', { class: 'alert alert-danger small' }, h('strong', {}, alerta.tipo, ': '), alerta.mensaje),
-      h('div', { class: 'form-check mb-3' }, conf, h('label', { class: 'form-check-label', for: 'conf-forzar' },
+      h('div', { class: alergia ? 'alert alert-danger fw-semibold' : 'alert alert-danger small' }, h('strong', {}, alergia ? 'ALERGIA: ' : `${alerta.tipo}: `),
+        lista.length === 1 ? alerta.mensaje : h('ul', { class: 'mb-0 mt-1' }, lista.map((a) => h('li', {}, a.mensaje)))),
+      h('div', { class: 'form-check mb-2' }, conf, h('label', { class: 'form-check-label', for: 'conf-forzar' },
         'Confirmo conscientemente que salto este bloqueo y asumo la decisión clínica.')),
+      alergia ? h('div', { class: 'form-check mb-3' }, conf2, h('label', { class: 'form-check-label', for: 'conf-forzar-2' },
+        `He comprobado que el paciente es alérgico al grupo ${alerta.atc_regla || ''} y que el fármaco pertenece a ese grupo.`)) : null,
       h('label', { class: 'form-label', for: 'just-forzar' }, 'Justificación (quedará registrada con tu usuario y la hora)'), just, cont],
-    valido: () => conf.checked && just.value.trim().length >= 20,
+    valido: () => conf.checked && (!conf2 || conf2.checked) && just.value.trim().length >= 20,
     alConfirmar: async () => {
-      const r = await api('POST', `/alertas/${alerta.id_alerta}/forzar`, { confirmacion: true, justificacion: just.value.trim() });
+      let r = null;
+      for (const a of lista) r = await api('POST', `/alertas/${a.id_alerta}/forzar`, { confirmacion: true, justificacion: just.value.trim() });
       toast(r.bloqueos_restantes ? `Bloqueo forzado. Quedan ${r.bloqueos_restantes}.` : 'Bloqueo forzado. La prescripción pasa a pendiente de validar.', 'warning');
       alTerminar();
     },
@@ -659,15 +884,22 @@ function accionesValidacion(p, recargar) {
     }
     out.push(coment, btn);
   }
-  // Una alergia no se fuerza: la prescripción se rechaza (con motivo) y se prescribe la alternativa.
+  // Alergia (caso 3): lo indicado es rechazarla (con motivo) y prescribir la alternativa, y es el botón principal.
+  // Si la decisión clínica es continuar, el cuaderno pide una confirmación consciente: «Continuar pese a la alergia»
+  // (dos casillas + justificación). Nunca pasa a dispensable: vuelve a «pendiente» y aún hay que validarla.
   const hayAlergia = bloqueos.some((a) => a.tipo === 'alergia');
-  if (puede('alerta.forzar')) {
-    for (const a of bloqueos.filter((x) => x.tipo !== 'alergia')) {
-      out.push(h('button', { class: 'btn btn-sm btn-outline-danger', onclick: () => modalForzar(a, recargar) }, icono('unlock'), ` Forzar ${a.tipo}`));
-    }
-  }
   if (p.estado === 'bloqueada' && hayAlergia && puede('prescripcion.suspender')) {
     out.push(h('button', { class: 'btn btn-sm btn-danger', onclick: () => modalSuspender(p, recargar, true) }, icono('x-octagon'), ' Rechazar (alergia)'));
+  }
+  if (puede('alerta.forzar')) {
+    // Un botón por tipo de bloqueo: si hay dos del mismo tipo (prescripciones antiguas con dos «dosis_maxima»), se fuerzan juntas.
+    const porTipo = new Map();
+    for (const a of bloqueos) { if (!porTipo.has(a.tipo)) porTipo.set(a.tipo, []); porTipo.get(a.tipo).push(a); }
+    for (const [tipo, lista] of porTipo) {
+      out.push(tipo === 'alergia'
+        ? h('button', { class: 'btn btn-sm btn-outline-danger', onclick: () => modalForzar(lista, recargar) }, icono('exclamation-triangle'), ' Continuar pese a la alergia')
+        : h('button', { class: 'btn btn-sm btn-outline-danger', onclick: () => modalForzar(lista, recargar) }, icono('unlock'), ` Forzar ${tipo}`));
+    }
   }
   if (puede('dosis.calcular')) {
     out.push(h('button', { class: 'btn btn-sm btn-outline-primary', onclick: () => { S.dosis = { med: p.id_medicamento, pac: p.id_paciente }; ir('/dosis'); } },
@@ -875,6 +1107,34 @@ function tablaExposiciones(exp) {
 
 // ================================================================ ACCESOS DEL PORTAL (farmacéutico)
 
+/** Enlace de entrada directa al portal (el código va tras «#», así no llega a los registros del servidor). */
+function enlaceQrPortal(token) {
+  return `${location.origin}${location.pathname}#qr=${token}`;
+}
+
+/** Código QR que abre «Soy paciente» con la sesión iniciada. Se dibuja en el navegador (sin enviar el código a nadie). */
+function cajaQrPortal(r) {
+  if (!r.qr_token) return null;
+  const url = enlaceQrPortal(r.qr_token);
+  let img;
+  try {
+    const qr = qrcode(0, 'M');
+    qr.addData(url);
+    qr.make();
+    img = h('img', { src: qr.createDataURL(5, 2), alt: `Código QR de acceso al portal de ${r.nombre || r.id_paciente}`, class: 'qr-portal' });
+  } catch {
+    img = h('div', { class: 'alert alert-warning small mb-0' }, 'No se ha podido dibujar el QR (¿sin conexión con el CDN?). Usuario y contraseña siguen sirviendo.');
+  }
+  const caduca = r.qr_caduca ? new Date(r.qr_caduca.replace(' ', 'T')).toLocaleDateString('es-ES') : '';
+  return h('div', { class: 'border rounded p-3 mb-2 text-center' },
+    h('div', { class: 'fw-semibold mb-2' }, icono('qr-code'), ' Acceso directo con el móvil'),
+    img,
+    h('p', { class: 'small text-body-secondary mt-2 mb-0' },
+      'Escaneándolo con la cámara se abre «Soy paciente» con la sesión iniciada, sin escribir la contraseña.',
+      caduca ? ` Sirve hasta el ${caduca}; al restablecer el acceso se genera uno nuevo y este deja de funcionar.` : '',
+      ' Es personal: quien lo tenga puede entrar en el portal.'));
+}
+
 /** Usuario, contraseña y PIN recién generados: se ven UNA vez (en la base solo queda el hash). */
 function modalCredencialesPortal(r, titulo) {
   const tel = r.telefono_familiares || '93 694 20 28';
@@ -896,6 +1156,7 @@ function modalCredencialesPortal(r, titulo) {
       h('p', { class: 'mb-2' }, h('strong', {}, `${r.nombre || ''} ${r.apellidos || ''}`), ' ', h('span', { class: 'mono text-body-secondary' }, r.id_paciente)),
       h('h3', { class: 'h6 mt-2' }, icono('person-lock'), ' Portal del paciente'),
       fila('Usuario', r.usuario), fila('Contraseña', r.contrasena),
+      cajaQrPortal(r),
       h('h3', { class: 'h6 mt-3' }, icono('telephone'), ` Consultas telefónicas · ${tel}`),
       fila('Nº de paciente', numero), fila('PIN', r.pin),
       h('div', { class: 'alert alert-info small mb-2' }, icono('info-circle'),
@@ -916,10 +1177,17 @@ async function vistaAccesosPortal() {
   const cargarLista = async () => {
     const filas = await api('GET', '/portal/accesos');
     conAcceso = new Set(filas.map((f) => f.id_paciente));
-    lista.replaceChildren(tabla(['Paciente', 'Id', 'Usuario', 'Último acceso', 'Estado', 'Dado por', ''], filas, (f) => [
-      `${f.nombre || '—'} ${f.apellidos || ''}`, h('span', { class: 'mono' }, f.id_paciente), h('span', { class: 'mono' }, f.usuario),
+    const revisar = filas.filter((f) => f.titular_ok === false).length;
+    lista.replaceChildren(
+      revisar ? h('div', { class: 'alert alert-warning small' }, icono('exclamation-triangle'),
+        ` ${revisar} acceso${revisar === 1 ? '' : 's'} «a revisar»: Urgencias ha dado ese id a otra persona o el paciente ya no existe. `
+        + 'No dejan entrar (ni portal, ni QR, ni teléfono). Pulsa «Restablecer» para dárselo al paciente actual con un usuario nuevo, o «Quitar» si ya no existe.') : '',
+      tabla(['Paciente', 'Id', 'Usuario', 'Último acceso', 'Estado', 'Dado por', ''], filas, (f) => [
+      f.nombre ? `${f.nombre} ${f.apellidos || ''}` : h('span', { class: 'text-body-secondary' }, '— (ya no existe en Urgencias)'),
+      h('span', { class: 'mono' }, f.id_paciente), h('span', { class: 'mono' }, f.usuario),
       f.ultimo_acceso ? fechaHora(f.ultimo_acceso) : h('span', { class: 'text-body-secondary' }, 'nunca'),
-      f.bloqueado ? h('span', { class: 'badge text-bg-danger' }, 'bloqueado') : h('span', { class: 'badge text-bg-success' }, 'activo'),
+      f.titular_ok === false ? h('span', { class: 'badge text-bg-warning', title: 'El acceso se dio a otra persona que tenía este id' }, 'a revisar')
+        : f.bloqueado ? h('span', { class: 'badge text-bg-danger' }, 'bloqueado') : h('span', { class: 'badge text-bg-success' }, 'activo'),
       f.id_usuario_alta ? `${f.id_usuario_alta} · ${fechaHora(f.fecha_alta)}` : '—',
       h('div', { class: 'd-flex gap-1 justify-content-end' },
         h('button', { class: 'btn btn-sm btn-outline-primary', onclick: () => restablecer(f) }, icono('arrow-repeat'), ' Restablecer'),
@@ -1286,20 +1554,7 @@ async function vistaInventario() {
 
 // ================================================================ PACIENTE SELECCIONADO (como en la demo del profesor)
 
-// Accesos rápidos a los 10 casos clínicos del cuaderno. En el servidor son los pacientes REALES de Urgencias
-// (a_patients: P00001…); en la demo, los sintéticos (PAC-000X, que es lo único que conoce demo-api.js).
-// Los casos con dos pacientes (2, 5 y 8) se ofrecen por separado (guía SOS §11).
-const CASOS_SERVIDOR = [
-  ['1', 'P00001', 'Apendicitis · Miguel Ángel Serrano Puig'],
-  ['2', 'P00002', 'Duplicidad · María José Fernández Ruiz'], ['2', 'P00011', 'Duplicidad · registro duplicado (P00011)'],
-  ['3', 'P00003', 'Alergia y sepsis · Carmen Oliveras Bru'], ['4', 'P00004', 'Pediátrico · Nil Bonet Camps'],
-  ['5', 'P00005', 'Doble urgencia · Josep Maria Rovira Sanz'], ['5', 'P00006', 'Doble urgencia · Fatima Zahra El Amrani'],
-  ['6', 'P00007', 'Multirresistente · Antonio Ferrer Blasco'], ['7', 'P00008', 'Valor crítico · Rosario Delgado Núñez'],
-  ['8', 'P00012', 'No identificado · paciente sin identificar (P00012)'], ['8', 'P00009', 'No identificado · Grigore Petrescu (tras identificarlo)'],
-  ['9', 'P00010', 'Ciclo de solicitudes · Laia Puigdemont Serra'], ['10', 'P00001', 'Reingreso · Miguel Ángel Serrano Puig']];
-const CASOS_DEMO = [['1', 'PAC-0001', 'Miguel Ángel Serrano Puig'], ['3', 'PAC-0003', 'Carmen Oliveras Bru'], ['4', 'PAC-0004', 'Nil Bonet Camps'],
-  ['6', 'PAC-0006', 'Antonio Ferrer Blasco'], ['7', 'PAC-0007', 'Rosario Delgado Núñez'], ['10', 'PAC-0001', 'Miguel Ángel Serrano Puig']];
-const CASOS = window.FARM_DEMO ? CASOS_DEMO : CASOS_SERVIDOR;
+// El paciente se busca a mano en «Pacientes» (Urgencias lo registra en vivo); no hay accesos directos a los casos.
 const COLOR_ESTADO_PAC = { ingresado: 'success', urgencias: 'warning', alta: 'secondary', 'sin episodio': 'light' };
 
 async function seleccionarPaciente(id, irA = '/ficha', { silencioso = false } = {}) {
@@ -1309,7 +1564,8 @@ async function seleccionarPaciente(id, irA = '/ficha', { silencioso = false } = 
     S.paciente = S.pac.id_paciente;
     guardarSesion('farm_paciente', S.paciente);   // el paciente se recuerda mientras dure la pestaña (guía §13.10)
     if (!silencioso) toast(`Paciente seleccionado: ${S.pac.nombre} ${S.pac.apellidos}`, 'info');
-    if (irA) ir(irA); else { pintarBarraPaciente(); if (!silencioso) navegar(); }
+    // Si ya se está en esa página, cambiar el hash no la repinta: se repinta a mano con el paciente nuevo.
+    if (irA && location.hash !== '#' + irA.replace(/^\//, '')) ir(irA); else { pintarBarraPaciente(); if (!silencioso) navegar(); }
   } catch (e) { if (!silencioso) mostrarError(e); }
 }
 
@@ -1319,28 +1575,9 @@ function guardarSesion(clave, valor) {
 function leerSesion(clave) { try { return sessionStorage.getItem(clave) || ''; } catch { return ''; } }
 
 function quitarPaciente() {
-  S.pac = null; S.paciente = ''; S.caso = '';
-  guardarSesion('farm_paciente', ''); guardarSesion('farm_caso', '');
+  S.pac = null; S.paciente = '';
+  guardarSesion('farm_paciente', '');
   pintarBarraPaciente();
-}
-
-/** Desplegable de casos clínicos en la parte superior (guía §11): fija el paciente en todo el módulo. */
-function pintarSelectorCaso() {
-  const caja = $('#selector-caso');
-  if (!caja) return;
-  if (!S.yo || S.yo.tipo === 'paciente' || !puede('paciente.consultar')) { caja.replaceChildren(); return; }
-  const sel = h('select', { class: 'form-select form-select-sm', id: 'sel-caso', 'aria-label': 'Caso clínico' },
-    h('option', { value: '' }, 'Ninguno (sin filtro de paciente)'),
-    CASOS.map(([n, id, txt]) => h('option', { value: `${n}|${id}`, selected: S.caso === `${n}|${id}` }, `Caso ${n} · ${txt}`)));
-  sel.addEventListener('change', () => {
-    S.caso = sel.value;
-    guardarSesion('farm_caso', S.caso);
-    if (!sel.value) { quitarPaciente(); navegar(); return; }
-    seleccionarPaciente(sel.value.split('|')[1], null);
-  });
-  caja.replaceChildren(h('div', { class: 'd-flex flex-wrap align-items-center gap-2 mb-3 selector-caso' },
-    h('label', { for: 'sel-caso', class: 'small fw-semibold text-body-secondary mb-0' }, icono('folder2-open'), ' Caso clínico'),
-    h('div', { class: 'flex-grow-1 ancho-selector' }, sel)));
 }
 
 function pintarBarraPaciente() {
@@ -1371,7 +1608,7 @@ function pintarBarraPaciente() {
       h('span', { class: `badge text-bg-${COLOR_ESTADO_PAC[p.estado] || 'light'}` }, p.estado)) : null,
     h('a', { class: 'btn btn-sm btn-outline-secondary', href: '#pacientes' }, icono('arrow-left-right'), ' Cambiar'),
     h('button', { class: 'btn btn-sm btn-outline-secondary', 'aria-label': 'Quitar paciente seleccionado',
-      onclick: () => { quitarPaciente(); pintarSelectorCaso(); } }, icono('x-lg')))));
+      onclick: () => quitarPaciente() }, icono('x-lg')))));
 }
 
 async function vistaPacientes() {
@@ -1401,9 +1638,7 @@ async function vistaPacientes() {
     h('div', { class: 'card card-body shadow-sm mb-3' },
       h('div', { class: 'row g-2 align-items-center' },
         h('div', { class: 'col-md-7' }, h('label', { class: 'visually-hidden', for: 'buscar-pac' }, 'Buscar paciente'), q),
-        h('div', { class: 'col-md-3' }, campoSel), h('div', { class: 'col-md-2 text-md-end' }, contador)),
-      h('div', { class: 'd-flex flex-wrap gap-2 mt-2' }, CASOS.map(([n, id, nombre]) =>
-        h('button', { type: 'button', class: 'btn btn-sm btn-outline-secondary', onclick: () => seleccionarPaciente(id) }, icono('folder2-open'), ` Caso ${n} · ${nombre}`)))),
+        h('div', { class: 'col-md-3' }, campoSel), h('div', { class: 'col-md-2 text-md-end' }, contador))),
     res);
   q.focus();
   await buscar();
@@ -1821,7 +2056,8 @@ function descargarCsv(nombre, columnas, filas) {
   const texto = [columnas.map(c), ...filas.map((f) => f.map(c))].map((l) => l.join(';')).join('\r\n');
   guardarFichero(nombre, new Blob(['﻿' + texto], { type: 'text/csv;charset=utf-8' }));
 }
-const botonCsv = (alPulsar) => h('button', { class: 'btn btn-outline-primary', onclick: alPulsar }, icono('filetype-csv'), ' Descargar CSV');
+// Exportar datos económicos es como generar un informe: solo con coste.informes (Gestión clínica los ve en solo lectura).
+const botonCsv = (alPulsar) => !puede('coste.informes') ? null : h('button', { class: 'btn btn-outline-primary', onclick: alPulsar }, icono('filetype-csv'), ' Descargar CSV');
 const sufijoPeriodo = (q) => { const p = new URLSearchParams(q || ''); return [p.get('desde'), p.get('hasta')].filter(Boolean).join('_a_') || 'todo'; };
 
 const cargarScript = (src) => new Promise((ok, ko) => {
@@ -1905,7 +2141,7 @@ async function vistaMiHistorial() {
     textos.length ? h('div', { class: 'card shadow-sm mb-4 border-success' },
       h('div', { class: 'card-header fw-semibold' }, icono('chat-heart'), ' Explicación de tu tratamiento',
         h('span', { class: 'small text-body-secondary fw-normal' }, ` · revisada por tu farmacéutico el ${fechaHora(textos[0].fecha_aprobado)}`)),
-      h('div', { class: 'card-body texto-paciente' }, textos[0].texto_final)) : null,
+      h('div', { class: 'card-body texto-paciente' }, textos[0].texto_final)) : '',   // '' y no null: replaceChildren pintaría «null»
     h('div', { class: 'row g-3 mb-4' },
       h('div', { class: 'col-lg-5' }, tarjeta([icono('exclamation-diamond'), ' Mis alergias'],
         d.alergias.length ? h('ul', { class: 'list-unstyled mb-0' }, d.alergias.map((a) => h('li', { class: 'mb-2' },
@@ -2262,6 +2498,43 @@ async function vistaTextos() {
 
 async function vistaImagenes() {
   const [imgs, meds] = await Promise.all([api('GET', '/imagenes'), api('GET', '/medicamentos')]);
+  if (!S.dicc) S.dicc = await api('GET', '/diccionarios');
+  // Medicamentos del catálogo sin imagen subida (los añadidos en «Administrar tablas maestras»): se les crea la caja
+  // con el mismo dibujo que al resto y se sube como PNG, igual que si se subiera a mano (procedencia declarada).
+  const conImagen = new Set(imgs.filter((i) => i.uso === 'medicamento').map((i) => i.id_medicamento));
+  const sinImagen = meds.filter((m) => m.activo !== false && !conImagen.has(m.id_medicamento));
+  let faltan = null;
+  if (sinImagen.length && puede('imagenes.gestionar')) {
+    const progreso = h('span', { class: 'small text-body-secondary' });
+    const boton = h('button', { type: 'button', class: 'btn btn-primary' }, icono('magic'), ` Crear y subir las ${sinImagen.length} imágenes que faltan`);
+    boton.addEventListener('click', async () => {
+      boton.disabled = true; limpiarMensajes();
+      let hechas = 0;
+      try {
+        for (const m of sinImagen) {
+          progreso.textContent = `${hechas} / ${sinImagen.length} · ${m.nombre}…`;
+          const fd = new FormData();
+          fd.append('uso', 'medicamento');
+          fd.append('id_medicamento', m.id_medicamento);
+          fd.append('descripcion', `Caja de ${m.nombre}${m.presentacion ? ` · ${m.presentacion}` : ''}`.slice(0, 300));
+          fd.append('procedencia', 'Ilustración sintética propia, generada por la web con el mismo diseño que el resto del catálogo');
+          fd.append('sin_pacientes', '1');
+          fd.append('archivo', await pngCaja(m), `${m.id_medicamento}.png`);
+          await api('POST', '/imagenes', fd);
+          hechas++;
+        }
+        toast(`${hechas} imágenes creadas y subidas`);
+      } catch (e) { mostrarError(e); }
+      S.imgMed = null;
+      vistaImagenes().catch(mostrarError);
+    });
+    faltan = tarjeta(`Medicamentos sin imagen (${sinImagen.length})`, h('div', {},
+      h('p', { class: 'small text-body-secondary' }, 'Mientras no se suban, las pantallas del personal ya enseñan esta caja dibujada; al subirlas, también las ve el paciente en su portal.'),
+      h('div', { class: 'd-flex flex-wrap gap-2 mb-3' }, sinImagen.map((m) => h('figure', { class: 'mb-0 text-center', style: 'width: 9rem' },
+        h('img', { src: urlCaja(m), alt: `Caja de ${m.nombre}`, class: 'img-fluid rounded border', loading: 'lazy' }),
+        h('figcaption', { class: 'small text-truncate' }, `${m.id_medicamento} · ${m.nombre}`)))),
+      h('div', { class: 'd-flex flex-wrap gap-2 align-items-center' }, boton, progreso)));
+  }
   const galeria = (lista) => lista.length ? h('div', { class: 'row g-3' }, lista.map((i) => h('div', { class: 'col-6 col-md-4 col-xl-3' },
     h('div', { class: 'card h-100 shadow-sm' },
       h('img', { src: `${API}/${i.url}`, alt: i.descripcion || (i.medicamento ? `Presentación de ${i.medicamento}` : `Incidencia del lote ${i.id_stock}`), class: 'card-img-top img-galeria', loading: 'lazy' }),
@@ -2297,7 +2570,9 @@ async function vistaImagenes() {
     });
   }
   vista().replaceChildren(cabecera('Imágenes', 'Solo imágenes sintéticas o de licencia libre, nunca de pacientes. Se guardan en disco con un nombre aleatorio y cada acceso queda auditado.'),
-    form,
+    // replaceChildren escribe «null» como texto: lo que no toca se omite, no se pasa como null.
+    ...(faltan ? [h('div', { class: 'mb-4' }, faltan)] : []),
+    ...(form ? [form] : []),
     h('h2', { class: 'h5' }, 'Presentaciones de medicamentos'), galeria(imgs.filter((i) => i.uso === 'medicamento')),
     h('h2', { class: 'h5 mt-4' }, 'Incidencias de stock'), galeria(imgs.filter((i) => i.uso === 'incidencia_stock')));
 }
@@ -2356,10 +2631,11 @@ function montarAsistente() {
       salida.replaceChildren(
         h('div', { class: 'ia-generado-caja' },
           h('div', { class: 'small mb-1' }, h('span', { class: 'badge ia-generado' }, icono('robot'), ' Generado automáticamente'), ' ', r.generado_por),
-          h('div', { class: 'fw-semibold' }, 'He entendido: ', r.interpretacion),
-          h('details', { class: 'mt-1' }, h('summary', { class: 'small' }, 'Consulta SQL ejecutada (solo lectura)'), h('pre', { class: 'sql-generada small mb-0' }, r.sql))),
-        h('div', { class: 'small text-body-secondary my-2' }, `${r.filas.length} fila(s). ${r.aviso}`),
-        r.filas.length ? tabla(r.columnas, r.filas, (f) => r.columnas.map((c) => f[c] === null ? '—' : String(f[c]))) : h('p', { class: 'text-body-secondary' }, 'La consulta no devuelve filas.'));
+          h('p', { class: 'asistente-respuesta mb-1' }, r.respuesta || r.interpretacion),
+          h('div', { class: 'small text-body-secondary' }, 'He entendido: ', r.interpretacion)),
+        r.filas.length ? h('details', { class: 'mt-2' }, h('summary', { class: 'small' }, `Ver los datos (${r.filas.length} fila${r.filas.length === 1 ? '' : 's'})`),
+          tabla(r.columnas, r.filas, (f) => r.columnas.map((c) => f[c] === null ? '—' : String(f[c])))) : null,
+        h('div', { class: 'small text-body-secondary mt-2' }, r.aviso));
     } catch (e) { salida.replaceChildren(cajaError(e)); }
   };
   form.addEventListener('submit', (ev) => { ev.preventDefault(); if (pregunta.value.trim().length >= 3) preguntar(pregunta.value.trim()); });
@@ -2368,7 +2644,7 @@ function montarAsistente() {
   });
   cuerpo.append(contexto, form,
     h('div', { class: 'small mt-2' }, 'Ejemplos: ', h('div', { class: 'd-flex flex-wrap gap-1 mt-1' },
-      ['¿Qué medicamentos están bajo mínimo?', '¿Qué servicio consume más meropenem?', 'Prescripciones del paciente seleccionado', '¿Cuántas alertas se han forzado este mes?']
+      ['¿Qué alergias tiene P00002?', '¿Qué medicación toma P00001?', '¿Qué medicamentos están bajo mínimo?', '¿Cuál es el medicamento más caro?', 'Movimientos de hoy']
         .map((e) => h('button', { type: 'button', class: 'btn btn-sm btn-outline-secondary', onclick: () => preguntar(e) }, e)))),
     salida);
 }
@@ -2410,7 +2686,7 @@ async function cambiarPerfil(perfil) {
   limpiarMensajes();
   try {
     const d = await api('POST', '/sesion/perfil', { perfil });
-    S.yo = d; S.csrf = d.csrf;
+    S.yo = d; S.csrf = d.csrf; cerrarGruposMenu();
     toast(`Perfil activo: ${NOMBRE_PERFIL[perfil]}`);
     ir(inicioPerfil());
     pintarMenu();
@@ -2449,14 +2725,14 @@ const USUARIO_PERFIL = { OPERATIVO: 'apons', CLINICO: 'cmolina', GESTION: 'mrier
  */
 const PERMISOS_PERFIL = {
   OPERATIVO: ['catalogo.consultar', 'cita.gestionar', 'constantes.registrar', 'devolucion.registrar', 'dispensacion.ejecutar', 'ia.consultar',
-    'imagenes.gestionar', 'movimientos.consultar', 'paciente.consultar', 'resultados.consultar', 'stock.ajustar', 'stock.consultar', 'stock.entrada'],
+    'imagenes.gestionar', 'movimientos.consultar', 'paciente.consultar', 'reposicion.quirofano', 'resultados.consultar', 'stock.ajustar', 'stock.consultar', 'stock.entrada'],
   CLINICO: ['alergia.registrar', 'alerta.forzar', 'alerta.resolver', 'catalogo.consultar', 'cita.gestionar', 'constantes.registrar', 'dispensacion.ejecutar',
     'dosis.calcular', 'ia.consultar', 'imagenes.gestionar', 'maestros.editar', 'movimientos.consultar', 'paciente.consultar', 'portal.gestionar',
     'prescripcion.crear', 'prescripcion.suspender', 'prescripcion.validar', 'pruebas.solicitar', 'resultados.consultar', 'stock.ajustar', 'stock.consultar',
     'textos.aprobar', 'textos.redactar'],
-  GESTION: ['auditoria.consultar', 'catalogo.consultar', 'coste.agregado', 'ia.consultar', 'indicadores.consultar', 'paciente.consultar', 'resultados.consultar',
+  GESTION: ['auditoria.consultar', 'catalogo.consultar', 'coste.agregado', 'coste.consultar', 'ia.consultar', 'indicadores.consultar', 'paciente.consultar', 'resultados.consultar',
     'stock.consultar'],
-  ECONOMICO: ['catalogo.consultar', 'coste.agregado', 'coste.consultar', 'ia.consultar', 'maestros.editar', 'movimientos.consultar', 'paciente.consultar',
+  ECONOMICO: ['catalogo.consultar', 'coste.agregado', 'coste.consultar', 'coste.informes', 'ia.consultar', 'maestros.editar', 'movimientos.consultar', 'paciente.consultar',
     'stock.consultar'],
 };
 
@@ -2478,6 +2754,7 @@ const FUNCIONES_FARMACIA = [
   ['Prescripción', 'Validar, suspender y resolver alertas', ['paciente.consultar'], [], ['prescripcion.validar', 'prescripcion.suspender', 'alerta.resolver', 'alerta.forzar']],
   ['Prescripción', 'Verificar dosis', [], [], ['dosis.calcular']],
   ['Operaciones', 'Dispensar y registrar devoluciones', [], ['devolucion.registrar'], ['dispensacion.ejecutar']],
+  ['Operaciones', 'Pedidos de reposición de quirófano (Cirugía)', ['reposicion.quirofano'], [], ['reposicion.quirofano']],
   ['Operaciones', 'Reponer stock (entradas de lotes)', ['stock.consultar'], ['stock.entrada'], []],
   ['Operaciones', 'Bajas y ajustes de stock', ['stock.consultar'], ['stock.ajustar'], []],
   ['Operaciones', 'Historial y trazabilidad', ['movimientos.consultar'], [], []],
@@ -2485,7 +2762,8 @@ const FUNCIONES_FARMACIA = [
   ['Catálogo', 'Administrar tablas maestras (alta, edición y borrado)', ['maestros.editar'], ['maestros.editar'], []],
   ['Catálogo', 'Imágenes de medicamentos', ['catalogo.consultar'], ['imagenes.gestionar'], []],
   ['Gestión y economía', 'Indicadores de calidad', ['indicadores.consultar'], [], []],
-  ['Gestión y economía', 'Gasto agregado, consumo e informes', ['coste.agregado'], [], []],
+  ['Gestión y economía', 'Gasto agregado y consumo', ['coste.agregado'], [], []],
+  ['Gestión y economía', 'Generar informes de gasto y exportar CSV', ['coste.informes'], [], ['coste.informes']],
   ['Gestión y economía', 'Coste por paciente, episodio e inventario', ['coste.consultar'], [], []],
   ['Gestión y economía', 'Auditoría de accesos', ['auditoria.consultar'], [], []],
   ['Gestión y economía', 'Consultas en lenguaje natural', ['ia.consultar'], [], ['ia.consultar']],
@@ -2555,8 +2833,9 @@ const DOCUMENTOS_ENTREGA = [
   ['04_contrato_versiones.txt', 'Contrato de interfaz', 'arrow-left-right'],
   ['06_memo_decisiones.txt', 'Memo de decisiones', 'signpost-split'],
   ['08_procedencia_imagenes.txt', 'Procedencia de las imágenes', 'images'],
+  ['10_registro_ia.txt', 'Registro del uso de IA', 'robot'],
 ];
-const DOC_VERSION = '20261203a';
+const DOC_VERSION = '20261209a';
 let docActivo = DOCUMENTOS_ENTREGA[0][0];
 
 /** Texto en línea de Markdown: **negrita**, `código` y [texto](url). Siempre con nodos de texto (nunca innerHTML). */
@@ -2624,6 +2903,149 @@ function mdANodos(md) {
   return nodos;
 }
 
+// ================================================================ DIAGRAMA RELACIONAL
+// Tablas, columnas y claves de la base, leídas en vivo (GET /diagrama → information_schema; en la demo,
+// sacadas de los CREATE TABLE de sql/). Se dibujan por módulo y se unen con líneas: continuas las claves
+// foráneas, discontinuas las relaciones lógicas con Urgencias (id_paciente / id_episodio, otra base).
+const MODULOS_DIAGRAMA = [['N', 'Núcleo común'], ['A', 'A · Urgencias'], ['B', 'B · Farmacia'], ['C', 'C · Pruebas complementarias'],
+  ['D', 'D · Hospitalización'], ['E', 'E · Cirugía']];
+
+async function vistaDiagrama() {
+  const d = await api('GET', '/diagrama');
+  const porId = new Map(d.tablas.map((t) => [t.id, t]));
+  const presentes = MODULOS_DIAGRAMA.filter(([m]) => d.tablas.some((t) => t.modulo === m));
+  const hayVistas = d.tablas.some((t) => t.vista);
+  const st = { mods: new Set(['N', 'B']), vistas: false, zoom: 0.8 };
+  try { Object.assign(st, JSON.parse(sessionStorage.getItem('farm_diagrama') || '{}'), {}); st.mods = new Set(st.mods); } catch { /* sin preferencias */ }
+  const guardar = () => { try { sessionStorage.setItem('farm_diagrama', JSON.stringify({ ...st, mods: [...st.mods] })); } catch { /* sin almacenamiento */ } };
+
+  const chips = h('div', { class: 'd-flex flex-wrap gap-2' });
+  const presets = h('div', { class: 'd-flex flex-wrap gap-2 align-items-center' });
+  const lienzo = h('div', { class: 'diag-lienzo' });
+  const escala = h('div', { class: 'diag-escala' });
+  const marco = h('div', { class: 'diag-marco' }, escala);
+  lienzo.append(marco);
+  const svgNS = 'http://www.w3.org/2000/svg';
+
+  const visibles = () => d.tablas.filter((t) => st.mods.has(t.modulo) && (st.vistas || !t.vista));
+
+  function pintarControles(nVis, nRel) {
+    chips.replaceChildren(...presentes.map(([m, nombre]) => {
+      const n = d.tablas.filter((t) => t.modulo === m && (st.vistas || !t.vista)).length;
+      const activo = st.mods.has(m);
+      return h('button', { type: 'button', class: `btn btn-sm diag-chip diag-${m} ${activo ? 'activo' : ''}`, 'aria-pressed': String(activo),
+        onclick: () => { if (activo) st.mods.delete(m); else st.mods.add(m); pintar(); } }, `${nombre} (${n})`);
+    }));
+    const preset = (txt, ico, mods) => h('button', { type: 'button', class: 'btn btn-sm btn-outline-secondary',
+      onclick: () => { st.mods = new Set(mods); pintar(); } }, icono(ico), ' ', txt);
+    const zoomBtn = (z) => h('button', { type: 'button', class: `btn btn-sm ${st.zoom === z ? 'btn-secondary' : 'btn-outline-secondary'}`,
+      onclick: () => { st.zoom = z; pintar(); } }, `${Math.round(z * 100)} %`);
+    presets.replaceChildren(
+      preset('Solo mi módulo (B)', 'person', ['B']),
+      preset('Mi módulo + núcleo común', 'diagram-2', ['B', 'N']),
+      preset('Todas las tablas', 'grid', presentes.map(([m]) => m)),
+      ...(hayVistas ? [h('div', { class: 'form-check form-switch mb-0 ms-1' },
+        h('input', { class: 'form-check-input', type: 'checkbox', id: 'diag-vistas', checked: st.vistas, onchange: (e) => { st.vistas = e.target.checked; pintar(); } }),
+        h('label', { class: 'form-check-label small', for: 'diag-vistas' }, 'Incluir vistas'))] : []),   // replaceChildren escribiría «null»
+      h('span', { class: 'badge rounded-pill text-bg-light border diag-contador' },
+        `${nVis} de ${d.tablas.filter((t) => st.vistas || !t.vista).length} tablas visibles · ${nRel} relaciones dibujadas`),
+      h('div', { class: 'btn-group ms-auto', role: 'group', 'aria-label': 'Zoom' }, [0.55, 0.8, 1].map(zoomBtn)));
+  }
+
+  /** Tarjeta de una tabla: cabecera del color del módulo y una fila por columna (clave primaria y foránea marcadas). */
+  function tarjeta(t, fks) {
+    return h('div', { class: `diag-tabla diag-${t.modulo}${t.vista ? ' diag-vista' : ''}`, 'data-id': t.id },
+      h('div', { class: 'diag-cab' }, h('span', { class: 'text-truncate' }, t.nombre), h('span', { class: 'diag-n' }, t.vista ? 'vista' : String(t.columnas.length))),
+      t.columnas.map((c) => h('div', { class: 'diag-col', 'data-col': c.nombre },
+        c.pk ? icono('key-fill') : fks.has(c.nombre) ? icono('link-45deg') : h('span', { class: 'diag-sin-icono' }),
+        h('span', { class: `diag-nombre${c.pk ? ' fw-semibold' : ''}` }, c.nombre), h('span', { class: 'diag-tipo' }, c.tipo))));
+  }
+
+  function pintar() {
+    guardar();
+    const tablas = visibles();
+    const ids = new Set(tablas.map((t) => t.id));
+    const rels = d.relaciones.filter((r) => ids.has(r.de) && ids.has(r.a));
+    const fksDe = (id) => new Set(rels.filter((r) => r.de === id).map((r) => r.col));
+    // Columnas: cada módulo en su orden, repartido en columnas de unas 46 filas como mucho.
+    const columnas = [];
+    for (const [m] of MODULOS_DIAGRAMA) {
+      const delMod = tablas.filter((t) => t.modulo === m).sort((a, b) => a.nombre.localeCompare(b.nombre));
+      let actual = null; let filas = 0;
+      for (const t of delMod) {
+        const alto = t.columnas.length + 2;
+        if (!actual || filas + alto > 46) { actual = h('div', { class: 'diag-columna' }); columnas.push(actual); filas = 0; }
+        actual.append(tarjeta(t, fksDe(t.id)));
+        filas += alto;
+      }
+    }
+    const svg = document.createElementNS(svgNS, 'svg');
+    svg.setAttribute('class', 'diag-lineas');
+    escala.replaceChildren(...columnas, svg);
+    escala.style.transform = `scale(${st.zoom})`;
+    pintarControles(tablas.length, rels.length);
+    if (!tablas.length) { escala.replaceChildren(h('p', { class: 'text-body-secondary p-4 mb-0' }, 'Elige al menos un grupo de tablas.')); marco.style.width = marco.style.height = ''; return; }
+    // Las líneas se calculan cuando las tarjetas ya están colocadas (medidas sin escala).
+    requestAnimationFrame(() => {
+      const base = escala.getBoundingClientRect();
+      const z = st.zoom;
+      const caja = (el) => { const r = el.getBoundingClientRect(); return { x1: (r.left - base.left) / z, x2: (r.right - base.left) / z, y: (r.top - base.top + r.height / 2) / z }; };
+      const W = escala.scrollWidth; const H = escala.scrollHeight;
+      svg.setAttribute('width', W); svg.setAttribute('height', H); svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
+      marco.style.width = `${W * z}px`; marco.style.height = `${H * z}px`;
+      for (const r of rels) {
+        const tDe = escala.querySelector(`.diag-tabla[data-id="${CSS.escape(r.de)}"]`);
+        const tA = escala.querySelector(`.diag-tabla[data-id="${CSS.escape(r.a)}"]`);
+        const fDe = tDe?.querySelector(`.diag-col[data-col="${CSS.escape(r.col)}"]`) || tDe;
+        const fA = tA?.querySelector(`.diag-col[data-col="${CSS.escape(r.acol)}"]`) || tA;
+        if (!fDe || !fA) continue;
+        const a = caja(fDe); const b = caja(fA);
+        let x1; let x2; let c1; let c2;
+        if (Math.abs(a.x1 - b.x1) < 5) {          // misma columna (o la propia tabla): lazo por la derecha
+          x1 = a.x2; x2 = b.x2; c1 = x1 + 40; c2 = x2 + 40;
+        } else if (b.x1 > a.x1) { x1 = a.x2; x2 = b.x1; const k = Math.max(30, (x2 - x1) / 2); c1 = x1 + k; c2 = x2 - k; }
+        else { x1 = a.x1; x2 = b.x2; const k = Math.max(30, (x1 - x2) / 2); c1 = x1 - k; c2 = x2 + k; }
+        const p = document.createElementNS(svgNS, 'path');
+        p.setAttribute('d', `M${x1},${a.y} C${c1},${a.y} ${c2},${b.y} ${x2},${b.y}`);
+        p.setAttribute('class', `diag-linea diag-l-${porId.get(r.de)?.modulo || 'N'}${r.logica ? ' logica' : ''}`);
+        p.dataset.de = r.de; p.dataset.a = r.a;
+        const tit = document.createElementNS(svgNS, 'title');
+        tit.textContent = `${porId.get(r.de)?.nombre}.${r.col} → ${porId.get(r.a)?.nombre}.${r.acol}${r.logica ? ' (relación lógica entre bases, sin clave foránea)' : ''}`;
+        p.append(tit);
+        const punto = document.createElementNS(svgNS, 'circle');
+        punto.setAttribute('cx', x2); punto.setAttribute('cy', b.y); punto.setAttribute('r', 2.6);
+        punto.setAttribute('class', p.getAttribute('class'));
+        punto.dataset.de = r.de; punto.dataset.a = r.a;
+        svg.append(p, punto);
+      }
+    });
+  }
+
+  // Al pasar por una tabla se resaltan sus relaciones y se atenúan las demás.
+  escala.addEventListener('mouseover', (e) => {
+    const t = e.target.closest('.diag-tabla');
+    let alguna = false;
+    escala.querySelectorAll('.diag-linea').forEach((l) => {
+      const suya = !!t && (l.dataset.de === t.dataset.id || l.dataset.a === t.dataset.id);
+      l.classList.toggle('activa', suya);
+      alguna ||= suya;
+    });
+    escala.classList.toggle('resaltando', alguna);   // una tabla sin relaciones no apaga las demás líneas
+  });
+  escala.addEventListener('mouseleave', () => escala.classList.remove('resaltando'));
+
+  vista().replaceChildren(
+    cabecera('Diagrama relacional', 'Elige qué tablas quieres ver, por grupo. Datos en vivo de la base: solo estructura, sin datos de pacientes.'),
+    h('div', { class: 'card shadow-sm diag-card' },
+      h('div', { class: 'card-body' },
+        h('div', { class: 'fw-semibold mb-2' }, icono('funnel'), ' Mostrar:'),
+        chips, h('div', { class: 'mt-2' }, presets),
+        h('div', { class: 'small text-body-secondary mt-2' }, icono('key-fill'), ' clave primaria · ', icono('link-45deg'),
+          ' clave foránea · línea continua: clave foránea declarada · línea discontinua: relación lógica con Urgencias (otra base, sin clave foránea)')),
+      lienzo));
+  pintar();
+}
+
 async function vistaDocumentacion() {
   const cuerpo = h('div', { class: 'card-body doc-cuerpo', 'data-no-traducir': '' }, h('p', { class: 'text-body-secondary' }, 'Cargando…'));
   const url = (f) => `docs/${f}?v=${DOC_VERSION}`;
@@ -2671,6 +3093,7 @@ const MENU = [
   { grupo: 'Validación clínica', ruta: '/alergias',   texto: 'Registrar alergia',  icono: 'exclamation-diamond',  op: 'alergia.registrar',     vista: vistaAlergias },
   { grupo: 'Operaciones', ruta: '/inicio',       texto: 'Inicio',                  icono: 'house',                op: 'stock.entrada',         vista: vistaInicio },
   { grupo: 'Operaciones', ruta: '/dispensacion', texto: 'Dispensación',            icono: 'box-arrow-right',      op: 'dispensacion.ejecutar', vista: vistaDispensacion },
+  { grupo: 'Operaciones', ruta: '/quirofano',    texto: 'Pedidos de quirófano',    icono: 'hospital',             op: 'reposicion.quirofano', vista: vistaPedidosQuirofano },
   { grupo: 'Operaciones', ruta: '/reposicion',   texto: 'Reposición',              icono: 'box-arrow-in-down',    op: 'stock.entrada',         vista: vistaReposicion },
   { grupo: 'Operaciones', ruta: '/catalogo',     texto: 'Stock y catálogo',        icono: 'capsule',              op: 'stock.consultar',       vista: vistaCatalogo },
   { grupo: 'Operaciones', ruta: '/stock',        texto: 'Stock por lote',          icono: 'boxes',                op: 'stock.consultar',       vista: vistaStock },
@@ -2680,11 +3103,12 @@ const MENU = [
   { grupo: 'Economía',    ruta: '/costes',       texto: 'Coste por paciente',      icono: 'person-lines-fill',    op: 'coste.consultar',       vista: vistaCostesPaciente },
   { grupo: 'Economía',    ruta: '/episodios',    texto: 'Coste por episodio',      icono: 'arrow-repeat',         op: 'coste.consultar',       vista: vistaEpisodios },
   { grupo: 'Economía',    ruta: '/inventario',   texto: 'Valor del inventario',    icono: 'safe',                 op: 'coste.consultar',       vista: vistaInventario },
-  { grupo: 'Economía',    ruta: '/informes',     texto: 'Informes de gasto',       icono: 'file-earmark-text',    op: 'coste.agregado',        vista: vistaInformes },
+  { grupo: 'Economía',    ruta: '/informes',     texto: 'Informes de gasto',       icono: 'file-earmark-text',    op: 'coste.informes',        vista: vistaInformes },
   { grupo: 'Catálogo',    ruta: '/maestros',     texto: 'Datos maestros',          icono: 'database',             op: 'catalogo.consultar',    vista: vistaMaestros },
   { grupo: 'Catálogo',    ruta: '/admin-maestros', texto: 'Administrar tablas maestras', icono: 'pencil-square',  op: 'maestros.editar',       vista: vistaAdminMaestros },
   { grupo: 'Catálogo',    ruta: '/imagenes',     texto: 'Imágenes',                icono: 'images',               op: 'catalogo.consultar',    vista: vistaImagenes },
   { grupo: 'Catálogo',    ruta: '/matriz',       texto: 'Matriz de permisos',      icono: 'grid-3x3-gap',         op: 'personal',              vista: vistaMatrizPermisos },
+  { grupo: 'Catálogo',    ruta: '/diagrama',     texto: 'Diagrama relacional',     icono: 'diagram-3',            op: 'personal',              vista: vistaDiagrama },
   { grupo: 'Catálogo',    ruta: '/documentacion', texto: 'Documentación',          icono: 'journal-text',         op: 'personal',              vista: vistaDocumentacion },
   { grupo: 'Calidad',     ruta: '/auditoria',    texto: 'Auditoría',               icono: 'shield-check',         op: 'auditoria.consultar',   vista: vistaAuditoria },
   { grupo: 'Análisis',    ruta: '/consultas',    texto: 'Consultas',               icono: 'chat-square-text',     op: ['indicadores.consultar', 'coste.consultar'], vista: vistaConsultas },
@@ -2725,6 +3149,15 @@ function estadoMenu() {
 }
 function guardarEstadoMenu(e) { try { sessionStorage.setItem(claveMenu(), JSON.stringify(e)); } catch { /* sin almacenamiento */ } }
 
+/** Al iniciar sesión o cambiar de perfil, todos los desplegables de la barra empiezan cerrados (también el de la pantalla
+ *  de inicio). Después, al ir a otra pantalla, se abre el grupo que la contiene, como siempre. */
+function cerrarGruposMenu() {
+  const e = {};
+  for (const m of MENU) if (puede(m.op)) e[m.grupo] = false;
+  guardarEstadoMenu(e);
+  S.menuCerradoEn = inicioPerfil();
+}
+
 /** Barra entera plegada a solo iconos (escritorio). Preferencia del navegador; en móvil manda el menú desplegable. */
 function menuPlegado() { try { return localStorage.getItem('farm_menu_plegado') === '1'; } catch { return false; } }
 function aplicarMenuPlegado(si) {
@@ -2757,11 +3190,13 @@ function pintarMenu() {
   const principal = GRUPO_PRINCIPAL[S.yo?.perfiles?.[0]];
   let n = 0;
   for (const [grupo, items] of grupos) {
-    if (grupo === GRUPO_PIE && pie) { pie.append(...items.map(enlace)); continue; }
     if (GRUPOS_FIJOS.includes(grupo)) { nav.append(h('div', { class: 'nav-grupo' }, grupo), ...items.map(enlace)); continue; }
-    const contieneActual = items.some((m) => m.ruta === actual);
+    // El grupo de abajo (datos maestros, imágenes, matriz, diagrama…) también se pliega, y empieza plegado:
+    // se usa poco y así deja más sitio a las secciones de trabajo.
+    const enPie = grupo === GRUPO_PIE && !!pie;
+    const contieneActual = actual !== S.menuCerradoEn && items.some((m) => m.ruta === actual);
     // Abierto si: contiene la pantalla actual, el usuario lo abrió en esta sesión o (sin preferencia) es el principal del perfil.
-    const abierto = contieneActual || (grupo in estado ? estado[grupo] : grupo === principal);
+    const abierto = contieneActual || (grupo in estado ? estado[grupo] : !enPie && grupo === principal);
     const id = `nav-g${n++}`;
     const lista = h('div', { class: 'nav-grupo-items', id, role: 'group', 'aria-label': grupo }, items.map(enlace));
     lista.hidden = !abierto;
@@ -2773,7 +3208,7 @@ function pintarMenu() {
       boton.setAttribute('aria-expanded', String(abrir));
       const e = estadoMenu(); e[grupo] = abrir; guardarEstadoMenu(e);
     });
-    nav.append(h('div', { class: `nav-bloque${grupo === principal ? ' nav-principal' : ''}` }, boton, lista));
+    (enPie ? pie : nav).append(h('div', { class: `nav-bloque${grupo === principal ? ' nav-principal' : ''}` }, boton, lista));
   }
   if (!S.yo) { $('#perfil').replaceChildren(); return; }
   $('#perfil').replaceChildren(S.yo.tipo === 'paciente'
@@ -2793,16 +3228,16 @@ function cerrarOffcanvas() {
 }
 
 function cerrarLocal() {
-  Object.assign(S, { yo: null, csrf: null, dicc: null, meds: null, paciente: '', pac: null, caso: '' });
-  guardarSesion('farm_paciente', ''); guardarSesion('farm_caso', '');
+  Object.assign(S, { yo: null, csrf: null, dicc: null, meds: null, paciente: '', pac: null });
+  guardarSesion('farm_paciente', ''); guardarSesion('farm_caso', '');   // farm_caso: lo que quede de versiones con selector de casos
   clearInterval(temporizador);
   mostrarMarco(false);
   pintarBarraPaciente();
-  pintarSelectorCaso();
   if ($('#asistente-btn')) $('#asistente-btn').classList.add('d-none');
 }
 
 async function navegar() {
+  if (/^#qr=/.test(location.hash)) { location.reload(); return; }   // QR abierto con la web ya cargada: se entra como al arrancar
   limpiarMensajes();
   const ruta = rutaActual();
   if (!S.yo || ruta === '/entrar') { if (S.yo) { ir(inicioPerfil()); return; } return vistaEntrar(); }
@@ -2810,7 +3245,6 @@ async function navegar() {
   if (!item || !puede(item.op)) { ir(inicioPerfil()); return; }
   mostrarMarco(true);
   pintarMenu();
-  pintarSelectorCaso();
   pintarBarraPaciente();
   mostrarAsistente();
   vista().replaceChildren(h('div', { class: 'text-center py-5' }, h('div', { class: 'spinner-border text-success', role: 'status' },
@@ -2820,7 +3254,49 @@ async function navegar() {
   programarRefresco(item);
 }
 
+// ================================================================ AVISO DE TÉRMINOS Y COOKIES (demostrativo)
+// Ventana típica de «aceptar términos y cookies» al abrir la web. Es solo de presentación: la web no usa cookies
+// de analítica ni de publicidad (solo la de sesión, necesaria) y la elección no cambia nada. Sale cada vez que se carga o recarga la web.
+const AVISO_LEGAL_VERSION = '2026-12-10';
+
+function mostrarAvisoLegal() {
+  const terminos = h('input', { class: 'form-check-input', type: 'checkbox', id: 'aviso-terminos' });
+  const aceptarTodo = h('button', { type: 'button', class: 'btn btn-success', disabled: true }, icono('check2-circle'), ' Aceptar todo');
+  const soloNecesarias = h('button', { type: 'button', class: 'btn btn-outline-secondary', disabled: true }, 'Solo las necesarias');
+  const el = h('div', { class: 'modal fade', tabindex: '-1', 'aria-labelledby': 'aviso-legal-titulo', 'data-bs-backdrop': 'static', 'data-bs-keyboard': 'false' },
+    h('div', { class: 'modal-dialog modal-dialog-centered modal-dialog-scrollable' },
+      h('div', { class: 'modal-content' },
+        h('div', { class: 'modal-header' }, h('h5', { class: 'modal-title', id: 'aviso-legal-titulo' }, icono('shield-lock'), ' Términos de uso y cookies')),
+        h('div', { class: 'modal-body small' },
+          h('p', {}, 'Bienvenido a la web de Farmacia del Hospital Les Corts. Para continuar, lee y acepta los términos de uso y elige qué cookies aceptas.'),
+          h('details', { class: 'mb-3' }, h('summary', { class: 'fw-semibold' }, 'Términos y condiciones de uso'),
+            h('ul', { class: 'mt-2 mb-0' },
+              h('li', {}, 'El acceso es personal: no compartas tu usuario, tu contraseña ni tu código QR.'),
+              h('li', {}, 'Los datos clínicos se usan solo para la atención farmacéutica del paciente y quedan registrados en la auditoría.'),
+              h('li', {}, 'La información de la web no sustituye el criterio del médico ni del farmacéutico.'),
+              h('li', {}, 'El hospital puede suspender el acceso si se hace un uso indebido.'))),
+          h('details', { class: 'mb-3' }, h('summary', { class: 'fw-semibold' }, 'Política de cookies'),
+            h('ul', { class: 'mt-2 mb-0' },
+              h('li', {}, h('strong', {}, 'Necesarias: '), 'mantienen tu sesión iniciada y tus preferencias (idioma, modo oscuro). Siempre activas.'),
+              h('li', {}, h('strong', {}, 'Analíticas: '), 'nos ayudan a saber qué pantallas se usan más para mejorarlas.'))),
+          h('div', { class: 'form-check' }, terminos,
+            h('label', { class: 'form-check-label', for: 'aviso-terminos' }, 'He leído y acepto los términos y condiciones de uso.'))),
+        h('div', { class: 'modal-footer' }, soloNecesarias, aceptarTodo))));
+  document.body.append(el);
+  const m = new bootstrap.Modal(el);
+  terminos.addEventListener('change', () => { aceptarTodo.disabled = soloNecesarias.disabled = !terminos.checked; });
+  const aceptar = (cookies) => {
+    try { localStorage.setItem('farm_aviso_legal', AVISO_LEGAL_VERSION); localStorage.setItem('farm_cookies', cookies); } catch { /* sin almacenamiento */ }
+    m.hide();
+  };
+  aceptarTodo.addEventListener('click', () => aceptar('todas'));
+  soloNecesarias.addEventListener('click', () => aceptar('necesarias'));
+  el.addEventListener('hidden.bs.modal', () => el.remove());
+  m.show();
+}
+
 async function arrancar() {
+  mostrarAvisoLegal();
   // Plegar / desplegar la barra lateral entera (escritorio); se recuerda en este navegador.
   aplicarMenuPlegado(menuPlegado());
   $('#plegar-menu')?.addEventListener('click', () => {
@@ -2833,6 +3309,21 @@ async function arrancar() {
     try { await api('DELETE', '/sesion'); } catch { /* se sale igualmente */ }
     cerrarLocal(); ir('/entrar');
   });
+  // ¿Se ha entrado escaneando el QR del paciente (#qr=…)? Se quita de la barra de direcciones y se abre su portal.
+  const qr = /^#qr=([a-f0-9]{48})$/.exec(location.hash);
+  if (qr) {
+    history.replaceState(null, '', location.pathname + location.search);
+    try {
+      const dp = await api('POST', '/portal/sesion/qr', { token: qr[1] });
+      S.yo = dp; S.csrf = dp.csrf; cerrarGruposMenu();
+      window.addEventListener('hashchange', navegar);
+      mostrarMarco(true);
+      ir(inicioPerfil());
+      return;
+    } catch (e) {
+      S.qrError = e.message || 'El código QR no es válido.';
+    }
+  }
   // ¿Hay sesión? Primero de personal y, si no, del portal de pacientes.
   try { S.yo = await api('GET', '/sesion'); } catch (e) {
     // Error del servidor (p. ej. base preparándose, 503): NO es que falte login → aviso con «Reintentar».
@@ -2850,9 +3341,8 @@ async function arrancar() {
   // ¿El personal entra sin contraseña (SIN_LOGIN=1)? La pantalla de inicio enseña entonces solo un botón
   // en «Personal de Farmacia»; «Soy paciente» sigue pidiendo usuario y contraseña. (La demo no lo tiene → con contraseña.)
   try { S.sinLogin = !!(await api('GET', '/sesion/modo')).sin_login; } catch { S.sinLogin = false; }
-  // Paciente y caso elegidos antes en esta pestaña (sessionStorage): se recuperan al recargar.
+  // Paciente elegido antes en esta pestaña (sessionStorage): se recuperan al recargar.
   if (S.yo && S.yo.tipo !== 'paciente' && leerSesion('farm_paciente')) {
-    S.caso = leerSesion('farm_caso');
     await seleccionarPaciente(leerSesion('farm_paciente'), null, { silencioso: true });
   }
   window.addEventListener('hashchange', navegar);

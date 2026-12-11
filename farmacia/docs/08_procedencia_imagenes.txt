@@ -1,0 +1,35 @@
+# Declaración de procedencia de las imágenes
+
+Módulo B Farmacia · Hospital Les Corts · HIS académico IMTM 2026.
+
+## Declaración
+
+El grupo B declara que **ninguna de las imágenes que usa el módulo de Farmacia corresponde a pacientes reales** ni contiene datos personales. Todas son de creación propia, generadas por código, o recursos de licencia libre. Los datos clínicos que acompañan a las imágenes son sintéticos.
+
+## Inventario
+
+| Imagen | Dónde se ve | Procedencia | ¿Muestra a una persona? |
+|---|---|---|---|
+| **Dibujos de los 26 medicamentos del catálogo** (vial, bolsa, jeringa, blíster, cápsula, frasco, monodosis, ampolla) | «Stock y catálogo», «Stock por lote», tarjetas de prescripción y portal del paciente («Mi historial», «Mi calendario») | Generados por código con `tools/generar_imagenes_medicamentos.mjs` (SVG y PNG en `imagenes_medicamentos/`). Cada uno lleva el texto «Dibujo sintético · no es una foto real». Se subieron por la pantalla «Imágenes» con esa procedencia declarada | No |
+| **Avatares de los pacientes** | Barra del paciente, búsqueda y fichas | Caricatura SVG dibujada en el navegador (`web/app.js`) con formas y colores calculados a partir del identificador del paciente. No es una foto | No (figura abstracta) |
+| **Robot guía** de «Mis recompensas» | Portal del paciente | SVG dibujado por código (`web/rewards-guide.js`) | No |
+| **Icono de la pestaña** (cápsula) y **patrón molecular** del menú | Toda la web | SVG de creación propia (`web/favicon.svg`, `web/tema.css`) | No |
+| **Iconos de la interfaz** | Toda la web | Bootstrap Icons 1.11.3 (licencia MIT) | No |
+| **Imágenes subidas por el personal** (presentación de un medicamento o incidencia de un lote) | «Catálogo → Imágenes» y donde se use cada medicamento o lote | Para subir una imagen, la web **exige** escribir su procedencia y marcar «Declaro que es sintética o de licencia libre y que no muestra a ningún paciente ni datos personales». La procedencia queda guardada y visible junto a la imagen | No (lo exige la declaración) |
+
+Las tipografías (Inter y Manrope, licencia SIL Open Font License) no son imágenes; se citan para completar los recursos de terceros.
+
+## Cómo se protege
+
+- **Formatos:** solo se aceptan PNG, JPEG o WebP de hasta 2 MB.
+- **Dónde se guardan:** en `datos/imagenes/`, con un nombre aleatorio y la carpeta cerrada al acceso directo (`Require all denied`). No se guardan en la base de datos.
+- **Cómo se sirven:** a través de la API, con permiso, y cada acceso queda en la auditoría.
+- **Lo que ve el paciente:** solo las imágenes de los medicamentos que tiene prescritos.
+
+## Firma
+
+| Nombre | Fecha | Firma |
+|---|---|---|
+| | | |
+| | | |
+| | | |

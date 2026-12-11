@@ -166,15 +166,13 @@ body { background: #f4f6f5; }
 .img-med-lg { width: 160px; height: 120px; }
 .img-med-vacia { display: inline-flex; align-items: center; justify-content: center; color: #adb5bd; }
 @media (max-width: 575.98px) { .img-med-lg { width: 100%; height: auto; aspect-ratio: 4 / 3; } }
-.selector-caso select { min-width: 0; }
-.ancho-selector { max-width: 30rem; }
 .ancho-filtro { max-width: 16rem; }
 .fecha-recorrido { min-width: 8.5rem; }
 .texto-paciente { white-space: pre-line; }
 /* colores de módulo (guía §12.2): A rojo, B verde azulado, C violeta, D azul, E naranja */
 .modulo-A { background: #d9442f; } .modulo-B { background: #0b7f77; } .modulo-C { background: #7a55c6; }
 .modulo-D { background: #2f6fd0; } .modulo-E { background: #e67e22; }
-@media print { .asistente-btn, #selector-caso { display: none !important; } }
+@media print { .asistente-btn { display: none !important; } }
 
 /* ---- «Mis recompensas»: catálogo, cómo sumar puntos y robot guía (web/rewards-guide.js) ---- */
 .rg-subtitulo { font-size: .8rem; text-transform: uppercase; letter-spacing: .06em; color: #6c757d; margin-bottom: .5rem; }
@@ -269,3 +267,47 @@ body { background: #f4f6f5; }
   .doc-entrega h2 { break-after: avoid; }
   .doc-entrega table { break-inside: auto; }
 }
+
+/* ---- «Diagrama relacional» (vistaDiagrama): tablas por módulo, con los colores de módulo de la guía §12.2 ---- */
+.diag-N { --mod: #5b6b7f; } .diag-A { --mod: #d9442f; } .diag-B { --mod: #0b7f77; }
+.diag-C { --mod: #7a55c6; } .diag-D { --mod: #2f6fd0; } .diag-E { --mod: #e67e22; }
+.diag-card { border-top: 4px solid #2f6fd0; overflow: hidden; }
+.diag-chip { border: 2px solid var(--mod); color: var(--mod); background: transparent; font-weight: 600; }
+.diag-chip.activo { background: var(--mod); color: #fff; }
+.diag-chip:hover { filter: brightness(1.08); border-color: var(--mod); color: var(--mod); }
+.diag-chip.activo:hover { color: #fff; }
+.diag-contador { font-weight: 600; color: var(--bs-body-color); }
+.diag-lienzo { overflow: auto; max-height: 78vh; background: #eef2f7; border-top: 1px solid var(--bs-border-color); padding: 1rem; }
+.diag-marco { position: relative; }
+.diag-escala { position: absolute; top: 0; left: 0; transform-origin: 0 0; display: flex; align-items: flex-start; gap: 4.5rem; width: max-content; }
+.diag-columna { display: flex; flex-direction: column; gap: 1.1rem; width: 15rem; position: relative; z-index: 1; }
+.diag-tabla { background: #fff; border: 1px solid var(--mod); border-radius: .45rem; box-shadow: 0 1px 3px rgba(16, 24, 40, .12);
+  font-family: var(--bs-font-monospace); font-size: .72rem; overflow: hidden; }
+.diag-vista { border-style: dashed; }
+.diag-cab { background: var(--mod); color: #fff; font-weight: 700; padding: .3rem .5rem; display: flex; justify-content: space-between; gap: .5rem; }
+.diag-vista .diag-cab { opacity: .85; }
+.diag-n { opacity: .85; font-weight: 600; }
+.diag-col { display: flex; align-items: center; gap: .35rem; padding: .08rem .5rem; border-top: 1px solid #edf0f4; line-height: 1.35; }
+.diag-col .bi { color: #d4a017; font-size: .7rem; width: .8rem; }
+.diag-col .bi-link-45deg { color: var(--mod); }
+.diag-sin-icono { width: .8rem; flex: none; }
+.diag-nombre { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.diag-tipo { margin-left: auto; color: #8a94a6; white-space: nowrap; padding-left: .4rem; }
+.diag-lineas { position: absolute; top: 0; left: 0; pointer-events: none; z-index: 0; overflow: visible; }   /* por detrás de las tablas */
+.diag-linea { fill: none; stroke-width: 1.6; opacity: .8; vector-effect: non-scaling-stroke; }   /* mismo grosor con cualquier zoom */
+path.diag-linea { stroke: var(--mod); }
+circle.diag-linea { fill: var(--mod); stroke: none; }
+.diag-linea.logica { stroke-dasharray: 5 4; }
+.diag-l-N { --mod: #5b6b7f; } .diag-l-A { --mod: #d9442f; } .diag-l-B { --mod: #0b7f77; }
+.diag-l-C { --mod: #7a55c6; } .diag-l-D { --mod: #2f6fd0; } .diag-l-E { --mod: #e67e22; }
+.resaltando .diag-linea { opacity: .08; }
+.resaltando .diag-linea.activa { opacity: 1; stroke-width: 2.4; }
+[data-bs-theme="dark"] .diag-lienzo { background: #0e1620; }
+[data-bs-theme="dark"] .diag-tabla { background: #16202b; }
+[data-bs-theme="dark"] .diag-col { border-top-color: #233041; }
+[data-bs-theme="dark"] .diag-tipo { color: #7d8ba0; }
+@media print { .diag-lienzo { max-height: none; overflow: visible; } }
+
+.asistente-respuesta { font-size: 1.05rem; line-height: 1.5; }
+
+.qr-portal { width: 200px; height: 200px; image-rendering: pixelated; background: #fff; padding: 6px; border-radius: 8px; }

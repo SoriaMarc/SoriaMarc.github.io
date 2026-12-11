@@ -1,0 +1,63 @@
+# Contrato de interfaz · Historial de versiones y cambios
+
+Módulo B Farmacia. Este documento complementa el contrato completo: `docs/04_contrato_json_v1.md` (reglas, operaciones y ciclo de vida) y los esquemas formales `contrato/v1/*.schema.json` (JSON Schema 2020-12), con sus ejemplos en `contrato/v1/ejemplos/`.
+
+## 1. Resumen del contrato v1
+
+- **Transporte:** HTTP(S) y JSON UTF-8. Versión en la ruta (`/api/v1/…`) y en el cuerpo (`"version": "1.0"`).
+- **Política de versiones:** las versiones 1.x solo **añaden** campos u operaciones opcionales. Quitar o cambiar el significado de un campo obliga a pasar a `/api/v2`.
+- **Lector tolerante:** quien consume ignora los campos que no conoce.
+- **Identificación:** cabeceras `X-Modulo`, `X-Api-Key` y `X-Usuario`, más `X-Correlacion` (opcional) para la trazabilidad.
+- **Respuestas:** `{"version":"1.0","data":…}` si va bien y `{"version":"1.0","error":{"codigo","mensaje","detalles?"}}` si hay error.
+- **Idempotencia:** toda alta de prescripción lleva `id_externo`. Si se reenvía, la respuesta es 200 con `duplicada: true`.
+
+**Lo que expone B:** `GET /diccionarios`, `GET /medicamentos`, `GET /pacientes/{id}/ficha`, `POST /alergias`, `POST /prescripciones`, `GET /prescripciones/{id}`, `POST /prescripciones/{id}/suspender` y `POST /alertas/{id}/forzar`.
+
+**Lo que necesita B de C:** el último resultado por LOINC (FG `62238-1` / `98979-8` en `mL/min/{1.73_m2}`).
+
+## 2. Historial de versiones
+
+Las fechas son las de los ficheros del proyecto y de los documentos que describen cada cambio.
+
+| Versión | Fecha | Cambios | Compatibilidad |
+|---|---|---|---|
+| **1.0** | 19-11-2026 | Primera versión: reglas comunes, operaciones de B para A, D y E, petición a C, esquemas `alergia`, `prescripcion`, `operaciones` y `modulo_c`, y ejemplos de los casos 1 y 3 | — |
+| **1.0 (revisión)** | 24-11-2026 | Revisión de `comun.schema.json` y del documento del contrato. El detalle de esa revisión no quedó anotado | Sin ruptura (sigue siendo v1) |
+| **1.1** | 26–27-11-2026 | Despliegue en el servidor común del curso. Se adaptan los identificadores y las fuentes de datos a lo que publican los otros grupos (ver apartado 3) | Añade; no quita campos de la API de B |
+| **1.1 (ampliación)** | 27–30-11-2026 | Nuevas operaciones: `GET /episodios/{id}/coste-farmacia` (partida de Farmacia del coste del episodio), `POST /agente/estado` (agente telefónico, con clave propia) y `GET /estado` (comprobación pública, sin datos personales) | Solo añade |
+
+La versión **en el cuerpo** de las respuestas sigue siendo `"1.0"`, porque ningún campo existente ha cambiado. Las operaciones nuevas son opcionales para los otros módulos.
+
+## 3. Cambios respecto a lo pactado en la 1.0
+
+| # | Qué decía la 1.0 | Qué se hace ahora | Motivo | Afecta a |
+|---|---|---|---|---|
+| 1 | `id_paciente` con formato `PAC-NNNN` | Se usan los identificadores reales de A (`P00001…`). `PAC-NNNN` queda solo para la instalación local y la demo | En el servidor común los pacientes los crea Urgencias con su propio formato | A, D, E |
+| 2 | Episodios por API | Se leen de `imtm2026_urgencias.a_episodes` a través de una vista (antes se apuntaba a `a_emergency_episodes`, que no existe; corregido el 27-11-2026) | El servidor común permite leer las bases de los otros grupos | A |
+| 3 | Las alergias llegan con `POST /alergias` | Además se leen las de A (`a_patient_allergies`, con `atc_group`) mediante la vista `farm_v_alergias`. `low` da un aviso; `medium`, `high` y `unknown` bloquean | Que las alergias del triaje protejan sin esperar a que A las envíe | A |
+| 4 | A prescribe con `POST /prescripciones` | También se importan las órdenes de A (`a_clinical_orders`, `order_type='medication'`, `target_module='B'`) como prescripciones pendientes, con `id_externo = order_code`. Las que no se pueden traducir se listan con el motivo | A no llama a la API de B: deja la orden en su tabla | A |
+| 5 | Resultados de C por `GET {C}/…/resultados` | Hay tres fuentes que se eligen con `C_FUENTE`: `bd` (vista `farm_v_resultados_c` sobre la base de C), `http` (API de C, como en la 1.0) o `mock` (fichero local). En el servidor se usa `bd` | Los datos de C están en el mismo servidor; así B no depende de que la API de C esté en marcha | C |
+| 6 | Sin eventos (los webhooks se dejaban para la 1.1) | Sigue sin eventos. Las pantallas se refrescan cada 15 s | No se ha implementado; queda abierto (ver apartado 5) | D |
+
+**Incidencia conocida (27-11-2026):** los identificadores de episodio que usa D no coinciden con los de A para el mismo paciente. Farmacia lee los episodios de A. La corrección corresponde a D.
+
+## 4. Comunicación de los cambios
+
+Rellenad esta tabla con la fecha y el canal reales antes de entregar. En el proyecto no hay registro de los avisos enviados.
+
+| Cambio (apartado 3) | Comunicado a | Fecha | Canal | Respuesta |
+|---|---|---|---|---|
+| 1 · Identificadores de paciente de A | A, D, E | | | |
+| 2 · Episodios desde `a_episodes` | A | | | |
+| 3 · Alergias de A por vista | A | | | |
+| 4 · Importación de órdenes de A | A | | | |
+| 5 · Resultados de C por vista | C | | | |
+| 1.1 · `coste-farmacia` disponible | A, C, D, E | | | |
+| Incidencia de episodios de D | D | | | |
+
+## 5. Pendiente de pactar (del contrato 1.0)
+
+- **Con todos:** el reparto de las claves de API fuera del repositorio, y qué usuarios de A, D y E tienen el perfil CLINICO en Farmacia.
+- **Con A:** que las alergias del triaje se codifiquen siempre por grupo ATC.
+- **Con E:** si B necesita saber cuándo se administra la profilaxis o basta con la dispensación.
+- **Con D:** si en una 1.2 necesitan notificaciones cuando una prescripción se bloquea o se dispensa.

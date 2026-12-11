@@ -5,6 +5,9 @@
      textos, permisos ni comportamiento.
    - Verde bosque (estructura, menú) + menta (acentos, estados activos),
      fondo verde muy pálido / crema en claro y verde casi negro en oscuro.
+   - Desviación consciente del azul marino común (#0b2540): motivo en
+     web/docs/06_memo_decisiones.txt §12. Para alinearse, cambiar
+     --t-lateral y --t-lateral-2.
    - Modo claro / oscuro: atributo data-bs-theme en <html> (lo pone modo.js).
    - Tipografía: Inter (texto) y Manrope (títulos).
    - Sin franjas gruesas a la izquierda: el estado se marca con tinte,
@@ -449,3 +452,7 @@ body:has(.login-caja [role="tab"][aria-selected="true"] .bi-person-heart) .nota-
   .documento .badge { border: 1px solid #000; color: #000 !important; background: #fff !important; }
   .documento a { color: #000; text-decoration: none; }
 }
+
+/* Sin la banda de arriba (web real): los botones de idioma y modo flotan en la esquina; se les deja sitio. */
+body:not(:has(.banda-sintetica)) #topbar { padding-right: 9rem !important; }
+@media (min-width: 992px) { body:not(:has(.banda-sintetica)) main.container-fluid { padding-top: 2.75rem !important; } }

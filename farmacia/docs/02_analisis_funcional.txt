@@ -1,0 +1,90 @@
+# Análisis funcional · Módulo B Farmacia
+
+Hospital Les Corts · HIS académico IMTM 2026 · Grupo B. Solo datos sintéticos.
+
+## 1. Objetivo del módulo
+
+Farmacia recibe las prescripciones de medicación de Urgencias (A), Hospitalización (D) y Cirugía (E), o las crea ella misma. Su función es garantizar que **cada medicamento que sale llega al paciente correcto, en la dosis correcta y sin riesgos conocidos**. Para ello, el módulo:
+
+- comprueba cada prescripción con reglas clínicas: alergias por grupo ATC, reactividad cruzada, función renal, dosis máxima y por peso, potasio, embarazo y uso restringido;
+- separa la **validación** (farmacéutico) de la **dispensación** (técnico), que sale del lote que caduca antes (FEFO);
+- lleva el stock por lote y almacén, con su libro de movimientos: entradas, dispensaciones, devoluciones, bajas y traslados;
+- da a Gestión clínica y a Administración económica los **indicadores** de calidad y de gasto;
+- ofrece al paciente un portal con su medicación, un calendario de tomas y explicaciones aprobadas por el farmacéutico.
+
+Las reglas se ejecutan siempre en el servidor. La web solo muestra lo que decide la API, y toda acción queda en la auditoría (`farm_auditoria`).
+
+## 2. Actores y perfiles
+
+El personal entra con su usuario y elige perfil en «Cambiar de perfil». Cada perfil actúa como su propio usuario, para que la auditoría registre a la persona real. La pantalla «Matriz de permisos (RWE)» muestra lo que puede hacer cada perfil, sacado de la tabla `farm_permisos`.
+
+| Perfil | Usuario | Misión | Puede | No puede |
+|---|---|---|---|---|
+| **Técnico de Farmacia** (OPERATIVO) | `apons` | Mover el medicamento físico | Dispensar (FEFO), devoluciones, entradas de lotes, bajas y ajustes, constantes, citas, imágenes | Validar, forzar bloqueos, registrar alergias, ver costes |
+| **Farmacéutico** (CLINICO) | `cmolina` | Seguridad clínica de la prescripción | Validar, suspender, resolver o forzar alertas (con justificación), verificar dosis, registrar alergias, crear prescripciones, textos al paciente, accesos del portal, datos maestros | Ver costes o la auditoría |
+| **Gestión clínica** (GESTION) | `mriera` | Calidad y actividad | Consultar indicadores, ficha y resultados, gasto agregado y auditoría (solo lectura) | Modificar datos, ver el coste por paciente |
+| **Administración económica** (ECONOMICO) | `xtorres` | Gasto e inventario | Gasto, consumo, coste por paciente y episodio, valor del inventario, informes mensuales, datos maestros (precios) | Actuar sobre prescripciones o dispensaciones |
+
+**Otros actores:**
+- **Paciente:** entra en «Soy paciente» con el usuario y la contraseña que le da el farmacéutico. Ve su historial, su calendario de tomas, sus recompensas y puede pedir cita. Con su número de paciente y un PIN puede llamar al teléfono de consultas (93 694 20 28).
+- **Módulos A, D y E:** prescriben por la API con su clave de módulo. **C** aporta los resultados de laboratorio (FG, potasio, prueba de embarazo).
+
+## 3. Procesos principales
+
+1. **Prescripción.** Llega de A, D o E, o se crea en «Nueva prescripción». El servidor aplica las reglas y la deja `pendiente`, `pendiente con avisos` o `bloqueada`. Si el mismo módulo reenvía la misma orden (`id_externo`), no se duplica.
+2. **Validación.** El farmacéutico revisa los avisos. Un bloqueo solo se supera de dos formas: cambiando de fármaco, o forzándolo con confirmación y una justificación de al menos 20 caracteres. Forzar devuelve la prescripción a `pendiente`, no la valida.
+3. **Dispensación.** El técnico dispensa la prescripción validada. El sistema elige el lote vigente que caduca antes, y descuenta y registra el movimiento con su coste.
+4. **Devolución, suspensión y cancelación.** Cada una queda en el libro con su motivo.
+5. **Stock.** Entradas de lotes, bajas y ajustes, traslados, avisos de stock bajo y de caducidad (60 días o menos), y valor del inventario.
+6. **Alergia.** Al registrarla se revisan hacia atrás las prescripciones y administraciones de ese grupo ATC (revisión retrospectiva).
+7. **Portal del paciente.** El farmacéutico da el acceso. La contraseña y el PIN se ven una sola vez y en la base solo se guarda su hash. Los textos al paciente se generan como borrador y solo llegan al portal cuando el farmacéutico los aprueba.
+
+## 4. Indicadores de gestión clínica
+
+Pantalla «Calidad → Indicadores» (perfil Gestión clínica), con el periodo elegido. Fuente: `api/src/Handlers/Consultas.php::indicadores`.
+
+| Indicador | Definición y cálculo | Para qué sirve |
+|---|---|---|
+| Prescripciones por estado | Número de prescripciones del periodo por estado: pendiente, bloqueada, validada, dispensada, suspendida, cancelada | Ver la carga de trabajo y los atascos |
+| Prescripciones por módulo de origen | Número por `modulo_origen` (A, B, D, E) | Ver de dónde viene la demanda |
+| Bloqueos generados | Alertas de severidad `bloqueo` generadas en el periodo | Medir los riesgos detectados por las reglas |
+| Bloqueos forzados y tasa de forzado | Bloqueos con estado `forzada`; tasa = forzados ÷ bloqueos | Una tasa alta indica reglas mal ajustadas o riesgo asumido |
+| Tiempo medio hasta validar | Media en minutos entre `fecha_prescripcion` y `fecha_validacion` | Rapidez de la validación farmacéutica |
+| Prescripciones de antibióticos (J01) | Prescripciones cuyo fármaco tiene ATC `J01…` | Seguimiento del uso de antibióticos (PROA) |
+| Restringidos validados | Antibióticos de uso restringido que han pasado por validación | Control de los antibióticos de reserva |
+| Antibióticos cambiados | Prescripciones J01 sustituidas por otro J01 (`id_prescripcion_sustituida`), por ejemplo tras un cultivo | Desescalada y ajuste tras el antibiograma |
+| Antibióticos por servicio | Unidades J01 dispensadas por servicio de destino | Ver dónde se consumen |
+| Pediatría con peso | % de prescripciones a menores de 18 años que llevan peso | Seguridad de la dosis por peso |
+| Intervenciones farmacéuticas | Forzados + suspensiones + cancelaciones del periodo | Actividad clínica del farmacéutico |
+| Lotes caducados con existencias | Lotes con `caducidad` anterior a hoy y cantidad mayor que 0 | Riesgo de dispensar un caducado y pérdida económica |
+
+La pantalla «Auditoría» (Gestión clínica) completa estos indicadores con quién hizo cada acción y cuándo.
+
+## 5. Indicadores de gestión económica
+
+Pantallas «Economía»: Gasto farmacéutico, Consumo y rotación, Coste por paciente, Coste por episodio, Valor del inventario e Informes de gasto. Fuente: `api/src/Handlers/Economia.php`.
+
+**Regla común:** el **gasto neto** es el coste de lo dispensado menos el de lo devuelto, al coste de cada movimiento en su momento (`farm_movimientos.coste_total`). Si un precio cambia después, el pasado no varía.
+
+| Indicador | Definición y cálculo | Quién lo ve |
+|---|---|---|
+| Gasto neto del periodo | Σ coste de las dispensaciones − Σ coste de las devoluciones | Económico y Gestión (agregado) |
+| Gasto por módulo, servicio, medicamento y grupo ATC | El mismo neto, agrupado | Económico y Gestión (agregado) |
+| Gasto en antibióticos y en restringidos | Neto de los fármacos con ATC `J01…` y de los marcados `restringido` | Económico y Gestión (agregado) |
+| Coste medio por paciente | Neto ÷ número de pacientes distintos con movimientos | Económico y Gestión (agregado) |
+| Variación respecto al mes anterior | Neto del mes comparado con el del mes anterior (informe mensual) | Económico y Gestión (agregado) |
+| Consumo semanal | Neto por semana en las últimas N semanas | Económico y Gestión (agregado) |
+| Cobertura de stock (días) | Stock vigente ÷ consumo medio diario del periodo | Económico y Gestión (agregado) |
+| Coste por paciente | Neto y número de episodios de cada paciente | Solo Económico (`coste.consultar`) |
+| Coste por episodio | Neto de cada episodio, para comparar un ingreso con su reingreso (caso 10) | Solo Económico |
+| Valor del inventario | Σ cantidad × coste unitario por almacén, separando el vigente del caducado | Solo Económico |
+| Partida de Farmacia del episodio | `GET /episodios/{id}/coste-farmacia`: medicamentos, unidades y neto, para que el coste total del episodio sume a todos los módulos | Otros módulos (con clave) y Económico |
+
+El informe mensual se puede imprimir o descargar en PDF desde «Informes de gasto».
+
+## 6. Requisitos no funcionales
+
+- **Seguridad:** los permisos se comprueban en el servidor en cada petición. La sesión va en una cookie `HttpOnly` y `SameSite=Strict`, con token CSRF. La web tiene una política CSP estricta y nunca construye HTML con datos (`textContent`).
+- **Trazabilidad:** auditoría de accesos y acciones, y libro de movimientos que explica el 100 % del saldo de stock.
+- **Integración:** contrato JSON v1 con los otros módulos (ver «Contrato de interfaz»). Si otro módulo no responde, la pantalla sigue funcionando y dice qué falta.
+- **Accesibilidad:** el color nunca va solo (siempre con texto o icono), hay modo claro y oscuro, e idiomas castellano, catalán e inglés.

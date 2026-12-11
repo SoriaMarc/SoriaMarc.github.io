@@ -1,0 +1,52 @@
+# Registro del uso de IA · Módulo B Farmacia
+
+Resumen de las conversaciones con **Claude** (Anthropic), usado como asistente de programación con **Claude Code**, para llegar a la web actual. No es una transcripción: cada fase recoge qué pedimos, qué hizo la IA y qué decidimos nosotros.
+
+## Cómo trabajamos
+
+- **Quién decide:** el grupo. Los requisitos salen de los 10 casos clínicos, la guía del profesor y lo que nos pedían los otros módulos. La IA propone, escribe el código y explica cómo subirlo.
+- **Flujo de cada cambio:**
+  1. Pedimos el cambio en lenguaje natural (castellano, catalán o inglés), a veces con capturas de pantalla o con el export de la base de datos.
+  2. Claude lee solo los ficheros afectados, propone el cambio y lo programa.
+  3. Prepara el paquete (`despliegue/farmacia/`) y nos dice qué carpetas subir.
+  4. Nosotros lo subimos al servidor.
+  5. Claude lo comprueba en la web real con nuestra sesión, o en la demo local si la prueba tocaría datos compartidos.
+- **Límites que pusimos:**
+  - La IA no sube nada al servidor ni escribe contraseñas: eso lo hacemos nosotros.
+  - Nunca abre phpMyAdmin sin permiso ni modifica tablas de otros grupos.
+  - No persigue errores que son de otros módulos.
+  - Antes de crear datos de prueba en la base compartida, pregunta.
+- **Sin datos reales:** todo son datos sintéticos. Las contraseñas y la configuración de la base de datos no se han compartido en la documentación.
+
+## Fases
+
+| Fecha | Qué pedimos | Qué se hizo | Qué decidimos / corregimos nosotros |
+|---|---|---|---|
+| 19–21 nov | Construir el módulo B con PHP 8 y MySQL 8 a partir del SQL de la asignatura, en partes | Esquema `farm_*`, API REST propia, web de una sola página y demo sin servidor | Pedimos acceso por los 4 perfiles del documento de casos clínicos. Detectamos que cualquier contraseña entraba y se corrigió |
+| 21–24 nov | Adaptar la web a las tablas reales del servidor (exports de phpMyAdmin) y a los datos comunes del hospital | Vistas de integración con Urgencias (A), Diagnóstico (C), Hospitalización (D) y Cirugía (E); base de datos que se prepara sola al subir una versión nueva | Elegimos poder subir las carpetas tal cual, sin pasos manuales. Prohibimos a la IA usar phpMyAdmin |
+| 24–26 nov | Que todo funcione de verdad (reposición, informes económicos) y portal «Soy paciente» | Operaciones con stock real, informes, pantalla de accesos del portal para pacientes | Un solo usuario de personal con selector de perfil; durante un tiempo, acceso sin login para las pruebas |
+| 27 nov | Revisar la web contra la guía del profesor y los 10 casos clínicos | Auditoría de accesos, pacientes fusionados y sin identificar, series de potasio y FG, imágenes de medicamentos, resumen en PDF para el grupo | Ejecutamos los 10 casos en el servidor y comparamos los costes con el cuaderno |
+| 30 nov – 1 dic | Estilo parecido al PoC del hospital, permisos por perfil, recompensas del paciente | Tema visual, matriz de permisos, «puntos solidarios» (solo interfaz), robot guía, cajas de medicamentos con su nombre | Corregimos que Gestión clínica viera datos económicos y asignamos un usuario a cada perfil para la auditoría |
+| 3 dic | Rediseño «Forest & Mint», entregables y «no nos llegan las prescripciones» | Documentos dentro de la web, recepción de órdenes de A, D y E desde sus propias tablas, administración de tablas maestras | Decidimos entregar los documentos dentro de la web y quitar «Solicitar pruebas» al farmacéutico |
+| 9 dic (mañana) | Casos 3 y 7 y una mejora en la validación | Alerta de alergia más visible (caso 3) y relación potasio-fármacos en la validación (caso 7) | Aplicamos las 7 propuestas |
+| 9 dic (tarde) | Lista de mejoras antes de la entrega (nota 82/100) y comprobación de los 10 casos | Errores ocultos al usuario, catálogo y stock de los medicamentos nuevos de Cirugía, historial completo de pacientes fusionados por Urgencias, diagrama relacional, menú inferior desplegable | Quitamos el selector de casos: Urgencias registrará los pacientes en directo y los buscaremos a mano |
+| 9 dic (noche) | Dos bloqueos de dosis repetidos; Cirugía cambia su tabla de peticiones | Un solo bloqueo de dosis máxima; pantalla «Pedidos de quirófano» que lee `sur_or_stock_replenishments` | Farmacia solo descuenta su stock y registra el movimiento; Cirugía lee ese movimiento y actualiza lo suyo. La IA había intentado cambiar su tabla y lo quitamos |
+| 9 dic (noche) | Casos 2 y 7 tal como los pide el profesor | Aviso «No se puede comprobar la alergia» (caso 2) y alerta de hiperpotasemia de origen farmacológico cuando C publica un potasio alto (caso 7) | Lo probamos en la demo local para no tocar la base compartida; la prueba real será en la simulación |
+
+## Qué revisamos siempre
+
+- **Que funcione en el servidor, no solo en la demo.** Después de cada subida, Claude comprobaba `/estado` (versión del esquema y avisos) y las pantallas afectadas.
+- **Que las reglas clínicas estén en el servidor.** La IA lo propuso así y lo mantuvimos: una prescripción que llega de otro módulo pasa por las mismas reglas.
+- **Errores de la IA que encontramos:**
+  - la primera versión aceptaba cualquier contraseña;
+  - algunos cambios no llegaban porque no se había vuelto a generar el paquete;
+  - un paso de base de datos fallaba en el servidor por el nombre de una restricción;
+  - se intentó escribir en la tabla de Cirugía.
+
+  Todos se corrigieron y se volvieron a comprobar.
+
+## Qué no ha hecho la IA
+
+- No ha decidido los requisitos clínicos ni los perfiles: vienen de los casos y de la guía.
+- No ha accedido a datos de pacientes reales (no los hay) ni a contraseñas en claro.
+- No ha subido ficheros al servidor ni ha cambiado nada de los otros módulos.
