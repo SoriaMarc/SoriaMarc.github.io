@@ -249,6 +249,21 @@
     .skills .tools li::after { content: none; }
     .tools img { width: 18px; height: 18px; }
 
+    /* ===================== Character (marc-wave.webp: 72 frames, 8 x 9) =====================
+       The box is where he stands; the script moves the <i> inside it. */
+    .perch, .stage { position: relative; }
+    .buddy { --h: 92px; position: absolute; bottom: 100%; height: var(--h); width: calc(var(--h) * .75); pointer-events: none; }
+    .buddy i { position: absolute; inset: 0; background: 0 0 / 800% 900% no-repeat; visibility: hidden; transform-origin: 47% 98%; will-change: transform; }
+    .buddy.is-in i { visibility: visible; }
+    .buddy--hero { --h: 124px; left: calc(50% - 50vw); margin-bottom: -6px; }
+    .buddy--projects { left: 10px; bottom: calc(100% - 7px); }
+    .contact { position: relative; overflow: clip; }
+    .buddy--contact { --h: 112px; bottom: -1px; right: 16px; }
+    html.on-buddy, html.on-buddy * { cursor: pointer; }
+    @media (max-width: 759px) { .contact { padding-bottom: 136px; } }
+    @media (min-width: 760px) { .buddy { --h: 128px; } .buddy--hero { --h: 170px; } .buddy--projects { --card: max(440px, min(600px, 62cqw, 60svh)); bottom: 12px; left: calc((100cqw - var(--card)) / 4 - 10px - var(--h) * .375); } .buddy--contact { --h: 190px; right: 4vw; } }
+    @media (min-width: 1200px) { .buddy--hero { --h: clamp(230px, 21vw, 330px); } .buddy--contact { --h: 250px; right: max(4vw, calc(50% - 590px)); } }
+
     @media (prefers-reduced-motion: reduce) { html, .track { scroll-behavior: auto; } *, *::before, *::after { animation-duration: .001ms !important; animation-delay: 0s !important; transition-duration: .001ms !important; transition-delay: 0s !important; } }
   </style>
 </head>
@@ -301,11 +316,13 @@
         <a class="more js-github" href="#" target="_blank" rel="noopener">GitHub</a>
       </div>
       <h2 class="sr-only" data-i18n="focus">What I focus on</h2>
+      <div class="perch"><div class="buddy buddy--hero js-buddy" data-spot="hero" aria-hidden="true"><i></i></div>
       <ul class="focus">
         <li><h3 data-i18n="f1t">Deep learning for health data</h3><p data-i18n="f1d">Models trained on medical images and signals.</p></li>
         <li><h3 data-i18n="f2t">Engineering that works in practice</h3><p data-i18n="f2d">Reliable data pipelines and tools that leave the notebook.</p></li>
         <li><h3 data-i18n="f3t">Honest evaluation</h3><p data-i18n="f3d">Sensitivity and specificity, not only accuracy.</p></li>
       </ul>
+      </div>
     </div>
   </div>
 </section>
@@ -334,7 +351,7 @@
       <button type="button" aria-pressed="false" data-filter="sw" data-i18n="dom.sw">Clinical software</button>
     </div>
   </div>
-  <div class="stage">
+  <div class="stage"><div class="buddy buddy--projects js-buddy" data-spot="projects" aria-hidden="true"><i></i></div>
     <ul class="track js-track" aria-label="Projects, use the arrow keys to move between them" data-i18n-aria="track" tabindex="0"></ul>
   </div>
   <div class="gallery">
@@ -374,7 +391,7 @@
 
 <!-- ======================= 5. CONTACT + FOOTER ======================= -->
 <footer id="contact" aria-labelledby="contact-title">
-  <div class="contact"><div class="wrap">
+  <div class="contact"><div class="buddy buddy--contact js-buddy" data-spot="contact" aria-hidden="true"><i></i></div><div class="wrap">
     <h2 id="contact-title" class="h2" data-i18n="ct.title">Talk to me about healthcare and AI.</h2>
     <p class="contact__text" data-i18n="ct.text">I'd like to meet people building AI for medicine and health. Email reaches me fastest.</p>
     <div class="acts">
@@ -1092,6 +1109,160 @@ $('.js-copy').addEventListener('click', async () => {
   });
   document.addEventListener('click', e => { if (!menu.hidden && !e.target.closest('.js-lang')) open(false); });
   mark();
+})();
+
+/* ---------- Character: waves, gets scared near the cursor, runs away when clicked ---------- */
+(() => {
+  const src = 'marc-wave.webp', root = document.documentElement, tr = $('.js-track');
+  if (!$('.js-buddy') || !('IntersectionObserver' in window)) return;
+  // the one on the first page (loop) keeps waving; frames: 0-7 raise the arm, 8-39 two waves, 40-43 fright, 44-47 trembling, 48-55 run, 56-71 walk
+  const seq = (a, n) => [...Array(n).keys()].map(k => k + a);
+  const WAVE = [0, 0, 0, ...seq(0, 8), ...seq(8, 32), ...seq(8, 32), ...seq(0, 8).reverse(), 0];
+  const AWAY = 700;                        // how long he stays out of sight, ms
+  // where he rests: x in box heights, tilt in degrees, side = the edge he uses (-1 left, 1 right)
+  const SPOT = { hero: { x: -.4, tilt: 24, side: -1, show: .02, loop: true }, projects: { x: 0, tilt: 0, side: -1 }, contact: { x: 0, tilt: 0, side: 1 } };
+  const clamp = (v, a, b) => Math.max(a, Math.min(b, v)), out = t => 1 - (1 - t) ** 3;
+
+  const list = $$('.js-buddy').map(el => ({ el, i: el.firstElementChild, ...SPOT[el.dataset.spot], spot: el.dataset.spot, state: 'off', sl: 0, face: -1, t0: 0, near: false, from: 0, gone: 0 }));
+  const h = b => b.el.offsetHeight;
+  const restX = b => b.x * h(b);
+  // distance from his place to just outside the edge of the screen
+  const offX = b => { const q = b.el.getBoundingClientRect(); return b.side < 0 ? -q.right - h(b) * .1 : innerWidth - q.left + h(b) * .1; };
+  const draw = (b, f, x, tilt = 0, face = 1) => {
+    b.now = x; b.tiltNow = tilt;
+    b.i.style.backgroundPosition = `${f % 8 / 7 * 100}% ${(f >> 3) / 8 * 100}%`;
+    b.i.style.transform = `translateX(${x.toFixed(1)}px) rotate(${tilt.toFixed(2)}deg) scaleX(${face})`;
+  };
+  const still = (b, f = 0) => draw(b, f, restX(b), b.tilt);
+  // the one in Projects moves with the carousel: he runs exactly as far and as fast as the cards slide
+  const inWay = b => b.spot === 'projects' && tr.scrollLeft > 12;
+  const ride = b => {
+    const sl = tr.scrollLeft, x = restX(b) - sl, seen = x > offX(b);
+    if (sl !== b.sl) b.face = sl > b.sl ? -1 : 1;
+    b.sl = sl; b.state = 'ride'; b.el.classList.toggle('is-in', seen && !reduce);
+    if (seen) draw(b, 48 + Math.floor(sl / (h(b) * .13)) % 8, x, 0, b.face);
+  };
+
+  const go = (b, state) => {
+    b.state = state; b.t0 = performance.now(); b.from = b.now ?? 0; b.fromTilt = b.tiltNow ?? 0;
+    b.el.classList.toggle('is-in', state !== 'off' && state !== 'away');
+    if (state === 'away') b.gone = setTimeout(() => back(b), AWAY);
+    if (state !== 'off' && state !== 'away' && state !== 'idle') run();
+  };
+  const back = b => {
+    if (b.state !== 'away') return;
+    if (inWay(b)) { ride(b); return; }     // comes back with the carousel
+    if (reduce) { still(b, b.loop ? 8 : 0); go(b, 'idle'); return; }
+    b.now = offX(b); go(b, 'walk');
+  };
+
+  const STEP = {
+    // first page: leans in from the edge, or back towards it after walking in
+    lean(b, t) { const k = Math.min(1, t / 450), e = out(k); draw(b, 0, b.from + (restX(b) - b.from) * e, b.tilt * e); if (k === 1) go(b, 'wave'); },
+    // walks to his place; on the first page into full view, and from there he leans back
+    walk(b, t) {
+      const to = b.show === undefined ? restX(b) : b.show * h(b), d = Math.abs(to - b.from);
+      const T = clamp(d / (h(b) * 1.15) * 1000, 500, 1500), k = Math.min(1, t / T);
+      draw(b, k === 1 ? 0 : 56 + Math.floor(t / 1000 * 34) % 16, b.from + (to - b.from) * k, 0, -b.side);
+      if (k < 1) return;
+      draw(b, 0, to);
+      b.show === undefined ? go(b, b.waved ? 'idle' : 'wave') : go(b, 'pause');
+    },
+    pause(b, t) { if (t > 150) go(b, 'lean'); },
+    wave(b, t) { let k = Math.floor(t / 1000 * 24); if (b.loop && k >= 11) k = 11 + (k - 11) % 32; if (k >= WAVE.length) { b.waved = true; still(b); go(b, 'idle'); } else still(b, WAVE[k]); },
+    scared(b, t) { const k = Math.floor(t / 1000 * 24); still(b, k < 4 ? 40 + k : 44 + Math.floor(t / 1000 * 16) % 4); },
+    calm(b, t) { const k = Math.floor(t / 1000 * 20); if (k >= 4) { still(b); go(b, b.loop ? 'wave' : 'idle'); } else still(b, 43 - k); },
+    flee(b, t) {
+      const end = offX(b), d = Math.abs(end - b.from), v = h(b) * (b.show === undefined ? 2.6 : 1.7), s = t / 1000, went = s < .25 ? v * s * s * 2 : v * (s - .125);
+      if (went >= d) { go(b, 'away'); return; }
+      draw(b, 48 + Math.floor(s * 20) % 8, b.from + b.side * went, b.fromTilt * Math.max(0, 1 - s / .2), b.side);
+    }
+  };
+  // Projects, wide screens: his hair reaches the line where the card's image ends (less if there is no room)
+  const fit = () => {
+    const el = $('.buddy--projects'), m = $('.pcard__media'); if (!m) return;
+    if (!matchMedia('(min-width: 760px)').matches) { el.style.removeProperty('--h'); return; }
+    const line = m.getBoundingClientRect().bottom, foot = el.getBoundingClientRect().bottom, room = (tr.clientWidth - m.offsetWidth) / 2;
+    el.style.setProperty('--h', Math.min((foot - line) / 0.9450, (room - 12) / .66).toFixed(1) + 'px');
+  };
+  fit(); new ResizeObserver(() => { fit(); list.forEach(b => { if (b.state === 'idle') still(b, reduce && b.loop ? 8 : 0); }); }).observe(tr);
+  let raf = 0;
+  const run = () => { raf ||= requestAnimationFrame(tick); };
+  const tick = t => {
+    raf = 0; let more = false;
+    for (const b of list) if (STEP[b.state]) { STEP[b.state](b, Math.max(0, t - b.t0)); more ||= !!STEP[b.state]; }
+    if (more) run();
+  };
+
+  const calmState = b => ['idle', 'wave', 'calm'].includes(b.state);
+  const fright = b => { if (reduce) { still(b, 44); b.state = 'scared'; } else go(b, 'scared'); };
+  const flee = b => { clearTimeout(b.gone); reduce ? go(b, 'away') : go(b, 'flee'); };
+
+  // The cursor: distance to his body, in box heights (0 = on him)
+  const gap = (b, x, y) => {
+    const q = b.el.getBoundingClientRect(), H = q.height, a = b.tilt * Math.PI / 180;
+    const px = q.left + H * .3525 + b.x * H, py = q.bottom - H * .02;                // his feet
+    const k = clamp((x - px) * Math.sin(a) - (y - py) * Math.cos(a), H * .12, H * .78); // nearest point along his body
+    return Math.hypot(x - (px + Math.sin(a) * k), y - (py - Math.cos(a) * k)) / H - .2;
+  };
+  const isControl = e => !!e.target.closest?.('a, button, input, dialog');
+  let mouse = null;
+  const look = () => {
+    let on = false;
+    for (const b of list) {
+      const g = mouse && !$('.js-modal').open ? gap(b, mouse.x, mouse.y) : 9;
+      if (calmState(b) && g < .22) fright(b);
+      else if (b.state === 'scared' && !b.tapped && g > .36) { if (reduce) { still(b, b.loop ? 8 : 0); go(b, 'idle'); } else go(b, 'calm'); }
+      if (g < 0 && !mouse.ctl && (calmState(b) || b.state === 'scared')) on = true;
+    }
+    root.classList.toggle('on-buddy', on);
+  };
+  addEventListener('pointermove', e => { if (e.pointerType === 'mouse') { mouse = { x: e.clientX, y: e.clientY, ctl: isControl(e) }; look(); } }, { passive: true });
+  root.addEventListener('pointerleave', () => { mouse = null; look(); });
+  addEventListener('scroll', () => { if (mouse) look(); }, { passive: true });
+  // a click or tap on him (not a drag, and never on a link or button)
+  let down = null;
+  addEventListener('pointerdown', e => { down = { x: e.clientX, y: e.clientY }; }, { passive: true });
+  addEventListener('pointerup', e => {
+    if (!down || Math.hypot(e.clientX - down.x, e.clientY - down.y) > 8 || isControl(e) || $('.js-modal').open) return;
+    const b = list.find(b => (calmState(b) || b.state === 'scared') && gap(b, e.clientX, e.clientY) < (e.pointerType === 'mouse' ? 0 : .06));
+    if (!b) return;
+    if (e.pointerType === 'mouse' || reduce) flee(b);
+    else { b.tapped = true; fright(b); setTimeout(() => { b.tapped = false; if (b.state === 'scared') flee(b); }, 550); }   // on a phone: scared first, then runs
+  });
+  // when he is back and the cursor is still there, he notices it
+  setInterval(() => { if (mouse && !document.hidden) look(); }, 400);
+  tr.addEventListener('scroll', () => {
+    const b = list.find(b => b.spot === 'projects');
+    if (inWay(b)) { if (!['off', 'away', 'flee'].includes(b.state)) ride(b); }
+    else if (b.state === 'ride') {
+      const seen = b.el.classList.contains('is-in');
+      if (seen || reduce) { still(b); go(b, 'idle'); }
+      else { b.now = offX(b); go(b, 'walk'); }     // jumped back to the start (a filter)
+    }
+    b.sl = tr.scrollLeft;
+  }, { passive: true });
+  addEventListener('resize', () => list.forEach(b => { if (b.state === 'idle') still(b, reduce && b.loop ? 8 : 0); }));
+
+  const start = b => {
+    if (inWay(b)) { ride(b); return; }
+    if (reduce) { still(b, 8); go(b, 'idle'); return; }
+    b.now = offX(b); b.tiltNow = 0; go(b, b.spot === 'hero' ? 'lean' : 'walk');
+  };
+  // fetched after the page itself, so it never delays it; if it fails, nothing shows
+  const load = async () => {
+    const img = new Image(); img.src = src;
+    try { await img.decode(); } catch { return; }
+    list.forEach(b => { b.i.style.backgroundImage = `url(${src})`; });
+    const io = new IntersectionObserver(es => es.forEach(e => {
+      if (!e.isIntersecting) return;
+      io.unobserve(e.target);
+      const b = list.find(b => b.el === e.target);
+      (function wait() { root.classList.contains('intro') ? setTimeout(wait, 40) : start(b); })();
+    }), { threshold: .35 });
+    list.forEach(b => io.observe(b.el));
+  };
+  document.readyState === 'complete' ? load() : addEventListener('load', load);
 })();
 
 </script>
