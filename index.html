@@ -128,6 +128,30 @@
     .hero__place { color: var(--mute); }
     .hero h1 { margin-top: 10px; font-size: clamp(46px, 8.4vw, 104px); line-height: 1.02; letter-spacing: -.045em; }
     .hero__role { margin-top: 12px; font-size: clamp(23px, 2.7vw, 34px); font-weight: 600; line-height: 1.15; letter-spacing: -.02em; color: #86868B; }
+    /* Heartbeat on both sides, drawn from left to right all the time like on a monitor: the pen crosses the
+       left side in the first half of --t and the right side in the second, and the older trace fades.
+       Small, beside the subtitle, on narrow screens; large, beside the text, from 1200px. */
+    .beat { --t: 4s; --s: .34; --fs: clamp(23px, 2.7vw, 34px); position: relative; height: 0; width: 100vw; margin-left: calc(50% - 50vw); pointer-events: none; }
+    .beat > div { position: absolute; top: calc(var(--s) * -100px - var(--fs) * .575 + 8px); width: calc(50% - var(--fs) * 5.4); height: calc(var(--s) * 130px); }
+    .beat > div:first-child { left: 0; -webkit-mask-image: linear-gradient(90deg, #000 60%, transparent); mask-image: linear-gradient(90deg, #000 60%, transparent); }
+    .beat > div:last-child { right: 0; -webkit-mask-image: linear-gradient(270deg, #000 60%, transparent); mask-image: linear-gradient(270deg, #000 60%, transparent); }
+    .beat i { --pen: linear-gradient(90deg, transparent 5%, rgb(0 0 0 / .22) 16%, rgb(0 0 0 / .4) 50%, #000 88%); position: absolute; inset: 0; overflow: hidden; -webkit-mask: var(--pen) 200% 0 / 200% 100% repeat-x; mask: var(--pen) 200% 0 / 200% 100% repeat-x; }
+    .beat svg { position: absolute; top: 0; width: calc(var(--s) * 1620px); height: calc(var(--s) * 130px); max-width: none; fill: none; stroke: var(--blue); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+    .beat path { vector-effect: non-scaling-stroke; }
+    .beat__l { left: 0; }
+    .beat__r { right: 0; }
+    @media (min-width: 1200px) { .beat { --s: 1; } .beat > div { top: -62px; width: calc(50% - 455px); } }
+    @media (prefers-reduced-motion: no-preference) {
+      .beat > div { clip-path: inset(0 100% 0 0); }
+      html:not(.intro) .beat > div { animation: beat-in calc(var(--t) / 2) linear forwards; }
+      html:not(.intro) .beat > div:last-child { animation-delay: calc(var(--t) / 2); }
+      html:not(.intro) .beat i { animation: beat-l var(--t) linear infinite; }
+      html:not(.intro) .beat > div:last-child i { animation-name: beat-r; }
+    }
+    @media (prefers-reduced-motion: reduce) { .beat i { -webkit-mask: none; mask: none; opacity: .75; } }
+    @keyframes beat-in { to { clip-path: inset(0); } }
+    @keyframes beat-l { from { -webkit-mask-position: 200% 0; mask-position: 200% 0; } to { -webkit-mask-position: 0 0; mask-position: 0 0; } }
+    @keyframes beat-r { from { -webkit-mask-position: 300% 0; mask-position: 300% 0; } to { -webkit-mask-position: 100% 0; mask-position: 100% 0; } }
     .hero__intro { margin: 22px auto 0; max-width: 40em; font-size: clamp(17px, 1.6vw, 21px); line-height: 1.45; color: var(--mute); }
     .hero .acts { margin-top: 24px; }
     .focus { display: grid; gap: 14px; margin-top: clamp(40px, 6vh, 64px); text-align: left; }
@@ -294,6 +318,7 @@
       <p class="hero__place">Universitat de Barcelona</p>
       <h1 id="hero-title">Marc Soria Ponseti</h1>
       <p class="hero__role" data-i18n="role">Biomedical Engineer</p>
+      <div class="beat" aria-hidden="true"><div><i><svg class="beat__l" width="1620" height="130" viewBox="0 0 1620 130"><path d="M0 100h20c5 0 7-12 12-12s7 12 12 12h6l3 9 5-98 5 115 4-26h8c10 0 13-26 22-26s12 26 22 26h43h20c5 0 7-12 12-12s7 12 12 12h6l3 9 5-98 5 115 4-26h8c10 0 13-26 22-26s12 26 22 26h43h20c5 0 7-12 12-12s7 12 12 12h6l3 9 5-98 5 115 4-26h8c10 0 13-26 22-26s12 26 22 26h43h20c5 0 7-12 12-12s7 12 12 12h6l3 9 5-98 5 115 4-26h8c10 0 13-26 22-26s12 26 22 26h43h20c5 0 7-12 12-12s7 12 12 12h6l3 9 5-98 5 115 4-26h8c10 0 13-26 22-26s12 26 22 26h43h20c5 0 7-12 12-12s7 12 12 12h6l3 9 5-98 5 115 4-26h8c10 0 13-26 22-26s12 26 22 26h43h20c5 0 7-12 12-12s7 12 12 12h6l3 9 5-98 5 115 4-26h8c10 0 13-26 22-26s12 26 22 26h43h20c5 0 7-12 12-12s7 12 12 12h6l3 9 5-98 5 115 4-26h8c10 0 13-26 22-26s12 26 22 26h43h20c5 0 7-12 12-12s7 12 12 12h6l3 9 5-98 5 115 4-26h8c10 0 13-26 22-26s12 26 22 26h43h20c5 0 7-12 12-12s7 12 12 12h6l3 9 5-98 5 115 4-26h8c10 0 13-26 22-26s12 26 22 26h43"/></svg></i></div><div><i><svg class="beat__r" width="1620" height="130" viewBox="0 0 1620 130"><path d="M0 100h20c5 0 7-12 12-12s7 12 12 12h6l3 9 5-98 5 115 4-26h8c10 0 13-26 22-26s12 26 22 26h43h20c5 0 7-12 12-12s7 12 12 12h6l3 9 5-98 5 115 4-26h8c10 0 13-26 22-26s12 26 22 26h43h20c5 0 7-12 12-12s7 12 12 12h6l3 9 5-98 5 115 4-26h8c10 0 13-26 22-26s12 26 22 26h43h20c5 0 7-12 12-12s7 12 12 12h6l3 9 5-98 5 115 4-26h8c10 0 13-26 22-26s12 26 22 26h43h20c5 0 7-12 12-12s7 12 12 12h6l3 9 5-98 5 115 4-26h8c10 0 13-26 22-26s12 26 22 26h43h20c5 0 7-12 12-12s7 12 12 12h6l3 9 5-98 5 115 4-26h8c10 0 13-26 22-26s12 26 22 26h43h20c5 0 7-12 12-12s7 12 12 12h6l3 9 5-98 5 115 4-26h8c10 0 13-26 22-26s12 26 22 26h43h20c5 0 7-12 12-12s7 12 12 12h6l3 9 5-98 5 115 4-26h8c10 0 13-26 22-26s12 26 22 26h43h20c5 0 7-12 12-12s7 12 12 12h6l3 9 5-98 5 115 4-26h8c10 0 13-26 22-26s12 26 22 26h43h20c5 0 7-12 12-12s7 12 12 12h6l3 9 5-98 5 115 4-26h8c10 0 13-26 22-26s12 26 22 26h43"/></svg></i></div></div>
       <p class="hero__intro" data-i18n="intro">I'm a Biomedical Engineering student at the Universitat de Barcelona, drawn to the point where healthcare meets artificial intelligence. I use deep learning to build practical engineering tools for medicine and health, and I'm learning data engineering so the data behind them moves through reliable, scalable pipelines.</p>
       <div class="acts">
         <a class="btn js-cv" href="cv/Marc-Soria-Ponseti-CV.pdf" download data-i18n="cv">Download CV</a>
