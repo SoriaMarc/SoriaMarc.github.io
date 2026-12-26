@@ -3,12 +3,12 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Marc Soria Ponseti · Biomedical Engineer</title>
-  <meta name="claude:search" content="A personal portfolio website for a biomedical engineer working on healthcare and AI. Visitors read a short profile, browse a project carousel that opens project details, scan a compact skills list and find contact links. White, grey and black sections with large centred headlines and a logo intro animation.">
+  <title>Marc Soria Ponseti · Biomedical Engineering Student</title>
+  <meta name="claude:search" content="A personal portfolio website for a biomedical engineering student working on healthcare and AI. Visitors read a short profile, browse a project carousel that opens project details, scan a compact skills list and find contact links. White, grey and black sections with large centred headlines and a logo intro animation.">
   <meta name="description" content="Marc Soria Ponseti, Biomedical Engineering student at Universitat de Barcelona, working where healthcare meets AI and deep learning.">
   <meta name="theme-color" content="#FFFFFF">
   <meta property="og:type" content="website">
-  <meta property="og:title" content="Marc Soria Ponseti · Biomedical Engineer">
+  <meta property="og:title" content="Marc Soria Ponseti · Biomedical Engineering Student">
   <meta property="og:description" content="Healthcare and AI projects by a Biomedical Engineering student in Barcelona.">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%231D1D1F'/%3E%3Cpath d='M4 17h7l2-5 3 11 3-14 2 8h7' fill='none' stroke='%23fff' stroke-width='2.6' stroke-linejoin='round' stroke-linecap='round'/%3E%3C/svg%3E">
 
@@ -127,12 +127,12 @@
     .hero__inner { flex: 1; display: flex; flex-direction: column; justify-content: center; padding-block: calc(var(--nav) + 48px) 40px; text-align: center; }
     .hero__place { color: var(--mute); }
     .hero h1 { margin-top: 10px; font-size: clamp(46px, 8.4vw, 104px); line-height: 1.02; letter-spacing: -.045em; }
-    .hero__role { margin-top: 12px; font-size: clamp(23px, 2.7vw, 34px); font-weight: 600; line-height: 1.15; letter-spacing: -.02em; color: #86868B; }
+    .hero__role { margin-top: 12px; font-size: max(clamp(17px, 4.8vw, 23px), min(2.7vw, 34px)); font-weight: 600; line-height: 1.15; letter-spacing: -.02em; color: #86868B; }
     /* Heartbeat on both sides, drawn from left to right all the time like on a monitor: the pen crosses the
        left side in the first half of --t and the right side in the second, and the older trace fades.
        Small, beside the subtitle, on narrow screens; large, beside the text, from 1200px. */
-    .beat { --t: 4s; --s: .34; --fs: clamp(23px, 2.7vw, 34px); position: relative; height: 0; width: 100vw; margin-left: calc(50% - 50vw); pointer-events: none; }
-    .beat > div { position: absolute; top: calc(var(--s) * -100px - var(--fs) * .575 + 8px); width: calc(50% - var(--fs) * 5.4); height: calc(var(--s) * 130px); }
+    .beat { --t: 4s; --s: .34; --fs: max(clamp(17px, 4.8vw, 23px), min(2.7vw, 34px)); position: relative; height: 0; width: 100vw; margin-left: calc(50% - 50vw); pointer-events: none; }
+    .beat > div { position: absolute; top: calc(var(--s) * -100px - var(--fs) * .575 + 8px); width: calc(50% - var(--fs) * 8.7); height: calc(var(--s) * 130px); }
     .beat > div:first-child { left: 0; -webkit-mask-image: linear-gradient(90deg, #000 60%, transparent); mask-image: linear-gradient(90deg, #000 60%, transparent); }
     .beat > div:last-child { right: 0; -webkit-mask-image: linear-gradient(270deg, #000 60%, transparent); mask-image: linear-gradient(270deg, #000 60%, transparent); }
     .beat i { --pen: linear-gradient(90deg, transparent 5%, rgb(0 0 0 / .22) 16%, rgb(0 0 0 / .4) 50%, #000 88%); position: absolute; inset: 0; overflow: hidden; -webkit-mask: var(--pen) 200% 0 / 200% 100% repeat-x; mask: var(--pen) 200% 0 / 200% 100% repeat-x; }
@@ -317,7 +317,7 @@
     <div class="wrap">
       <p class="hero__place">Universitat de Barcelona</p>
       <h1 id="hero-title">Marc Soria Ponseti</h1>
-      <p class="hero__role" data-i18n="role">Biomedical Engineer</p>
+      <p class="hero__role" data-i18n="role">Biomedical Engineering Student</p>
       <div class="beat" aria-hidden="true"><div><i><svg class="beat__l" width="1620" height="130" viewBox="0 0 1620 130"><path d="M0 100h20c5 0 7-12 12-12s7 12 12 12h6l3 9 5-98 5 115 4-26h8c10 0 13-26 22-26s12 26 22 26h43h20c5 0 7-12 12-12s7 12 12 12h6l3 9 5-98 5 115 4-26h8c10 0 13-26 22-26s12 26 22 26h43h20c5 0 7-12 12-12s7 12 12 12h6l3 9 5-98 5 115 4-26h8c10 0 13-26 22-26s12 26 22 26h43h20c5 0 7-12 12-12s7 12 12 12h6l3 9 5-98 5 115 4-26h8c10 0 13-26 22-26s12 26 22 26h43h20c5 0 7-12 12-12s7 12 12 12h6l3 9 5-98 5 115 4-26h8c10 0 13-26 22-26s12 26 22 26h43h20c5 0 7-12 12-12s7 12 12 12h6l3 9 5-98 5 115 4-26h8c10 0 13-26 22-26s12 26 22 26h43h20c5 0 7-12 12-12s7 12 12 12h6l3 9 5-98 5 115 4-26h8c10 0 13-26 22-26s12 26 22 26h43h20c5 0 7-12 12-12s7 12 12 12h6l3 9 5-98 5 115 4-26h8c10 0 13-26 22-26s12 26 22 26h43h20c5 0 7-12 12-12s7 12 12 12h6l3 9 5-98 5 115 4-26h8c10 0 13-26 22-26s12 26 22 26h43h20c5 0 7-12 12-12s7 12 12 12h6l3 9 5-98 5 115 4-26h8c10 0 13-26 22-26s12 26 22 26h43"/></svg></i></div><div><i><svg class="beat__r" width="1620" height="130" viewBox="0 0 1620 130"><path d="M0 100h20c5 0 7-12 12-12s7 12 12 12h6l3 9 5-98 5 115 4-26h8c10 0 13-26 22-26s12 26 22 26h43h20c5 0 7-12 12-12s7 12 12 12h6l3 9 5-98 5 115 4-26h8c10 0 13-26 22-26s12 26 22 26h43h20c5 0 7-12 12-12s7 12 12 12h6l3 9 5-98 5 115 4-26h8c10 0 13-26 22-26s12 26 22 26h43h20c5 0 7-12 12-12s7 12 12 12h6l3 9 5-98 5 115 4-26h8c10 0 13-26 22-26s12 26 22 26h43h20c5 0 7-12 12-12s7 12 12 12h6l3 9 5-98 5 115 4-26h8c10 0 13-26 22-26s12 26 22 26h43h20c5 0 7-12 12-12s7 12 12 12h6l3 9 5-98 5 115 4-26h8c10 0 13-26 22-26s12 26 22 26h43h20c5 0 7-12 12-12s7 12 12 12h6l3 9 5-98 5 115 4-26h8c10 0 13-26 22-26s12 26 22 26h43h20c5 0 7-12 12-12s7 12 12 12h6l3 9 5-98 5 115 4-26h8c10 0 13-26 22-26s12 26 22 26h43h20c5 0 7-12 12-12s7 12 12 12h6l3 9 5-98 5 115 4-26h8c10 0 13-26 22-26s12 26 22 26h43h20c5 0 7-12 12-12s7 12 12 12h6l3 9 5-98 5 115 4-26h8c10 0 13-26 22-26s12 26 22 26h43"/></svg></i></div></div>
       <p class="hero__intro" data-i18n="intro">I'm a Biomedical Engineering student at the Universitat de Barcelona, drawn to the point where healthcare meets artificial intelligence. I use deep learning to build practical engineering tools for medicine and health, and I'm learning data engineering so the data behind them moves through reliable, scalable pipelines.</p>
       <div class="acts">
@@ -481,7 +481,7 @@ const I18N = {
   es: { name: 'Español', ui: {
     skip: 'Saltar al contenido', home: 'Marc Soria Ponseti, volver arriba', sections: 'Secciones',
     'nav.profile': 'Perfil', 'nav.projects': 'Proyectos', 'nav.skills': 'Habilidades', cv: 'Descargar CV',
-    role: 'Ingeniero biomédico', title: 'Marc Soria Ponseti · Ingeniero biomédico',
+    role: 'Estudiante de Ingeniería Biomédica', title: 'Marc Soria Ponseti · Estudiante de Ingeniería Biomédica',
     intro: 'Soy estudiante de Ingeniería Biomédica en la Universitat de Barcelona y me atrae el punto donde la salud se encuentra con la inteligencia artificial. Uso el deep learning para crear herramientas de ingeniería prácticas para la medicina y la salud, y estoy aprendiendo ingeniería de datos para que los datos que hay detrás circulen por pipelines fiables y escalables.',
     focus: 'En qué me centro',
     f1t: 'Deep learning para datos de salud', f1d: 'Modelos entrenados con imágenes y señales médicas.',
@@ -559,7 +559,7 @@ const I18N = {
   ca: { name: 'Català', ui: {
     skip: 'Salta al contingut', home: 'Marc Soria Ponseti, torna a dalt', sections: 'Seccions',
     'nav.profile': 'Perfil', 'nav.projects': 'Projectes', 'nav.skills': 'Habilitats', cv: 'Descarrega el CV',
-    role: 'Enginyer biomèdic', title: 'Marc Soria Ponseti · Enginyer biomèdic',
+    role: "Estudiant d'Enginyeria Biomèdica", title: "Marc Soria Ponseti · Estudiant d'Enginyeria Biomèdica",
     intro: "Sóc estudiant d'Enginyeria Biomèdica a la Universitat de Barcelona i m'atrau el punt on la salut es troba amb la intel·ligència artificial. Faig servir el deep learning per crear eines d'enginyeria pràctiques per a la medicina i la salut, i estic aprenent enginyeria de dades perquè les dades que hi ha al darrere circulin per pipelines fiables i escalables.",
     focus: 'En què em centro',
     f1t: 'Deep learning per a dades de salut', f1d: 'Models entrenats amb imatges i senyals mèdics.',
